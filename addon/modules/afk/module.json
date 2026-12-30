@@ -1,0 +1,8 @@
+{
+	"id": "afk",
+	"name": "AFK kick",
+	"version": "1.0",
+	"author": "Boxkeeper",
+	"about": "Kicks people who do nothing for a while, but only when the server is nearly full. Staff are left alone.",
+	"rules": 1
+}

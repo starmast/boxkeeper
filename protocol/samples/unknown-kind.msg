@@ -1,0 +1,2 @@
+BOXKEEPER1 lzma 8085d43e6c50ca210fcafc2f6a505661f695646c6a8e1a15bd7517593eb39358
+{"id":"sample0001","issued":1798400000,"expires":1798400060,"actor":{"kind":"user","steamId":"76561197960265721","name":"Owner"},"type":"ban","args":{"steamId":"76561197960265724","name":"Zoë 日本 🎮","minutes":2880,"reason":"Said \"hi\"\nthen left \\ rejoined"}}

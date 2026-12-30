@@ -1,0 +1,37 @@
+# s&box editor
+.sbox/
+*.generated.*
+*.*_c
+!*.shader_c
+*.los
+*.vpk
+addon/**/*.slnx
+addon/**/*.csproj
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+
+# Web
+node_modules/
+dist/
+
+# Local data and secrets
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+/data/
+logs/
+
+# Tests, tools, notes and test servers
+.dev/
+
+# Built web pages
+panel/src/Boxkeeper.Panel/wwwroot/
+
+# Local tool settings
+.claude/

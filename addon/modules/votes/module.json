@@ -1,0 +1,8 @@
+{
+	"id": "votes",
+	"name": "Votes",
+	"version": "1.0",
+	"author": "Boxkeeper",
+	"about": "Players can vote to kick someone with !votekick, and staff can ask everyone a question with !vote.",
+	"rules": 1
+}

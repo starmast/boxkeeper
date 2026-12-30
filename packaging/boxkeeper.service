@@ -1,0 +1,23 @@
+# Runs Boxkeeper as a service, so that it starts with the computer. See docs/install.md.
+[Unit]
+Description=Boxkeeper, a panel for s&box servers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=boxkeeper
+WorkingDirectory=/opt/boxkeeper
+ExecStart=/opt/boxkeeper/boxkeeper --Data /var/lib/boxkeeper --OpenBrowser false
+Environment=HOME=/var/lib/boxkeeper
+StateDirectory=boxkeeper
+StateDirectoryMode=0700
+Restart=on-failure
+# The panel closes its game servers properly when it stops.
+KillMode=mixed
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Boxkeeper.Panel/Boxkeeper.Panel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FakeServer/FakeServer.csproj" />
+    <Project Path="tests/Boxkeeper.Panel.Tests/Boxkeeper.Panel.Tests.csproj" />
+  </Folder>
+</Solution>

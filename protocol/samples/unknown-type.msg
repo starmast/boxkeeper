@@ -1,0 +1,2 @@
+BOXKEEPER1 json 80f461d690a2afd935886932098446e3198c0626bba06261bb6ee4c148eba624
+{"id":"sample0007","issued":1798400000,"expires":1798400060,"actor":{"kind":"user","steamId":"76561197960265721","name":"Owner"},"type":"teapot.boil","args":{"cups":2}}

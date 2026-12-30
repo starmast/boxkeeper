@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Stands in for sbox-server and the Boxkeeper addon, so the panel can be tested and worked on without the game. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>sbox-server</AssemblyName>
+    <RootNamespace>FakeServer</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Started with "dotnet". Windows' Smart App Control may block a program file that was only just built. -->
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Boxkeeper.Panel\Boxkeeper.Panel.csproj" />
+  </ItemGroup>
+
+</Project>

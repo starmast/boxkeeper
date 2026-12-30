@@ -1,0 +1,8 @@
+{
+	"id": "slots",
+	"name": "Reserved places",
+	"version": "1.0",
+	"author": "Boxkeeper",
+	"about": "Keeps the last places on a busy server free for staff, and for ranks that you choose.",
+	"rules": 1
+}

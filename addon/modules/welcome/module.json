@@ -1,0 +1,8 @@
+{
+	"id": "welcome",
+	"name": "Welcome and tips",
+	"version": "1.0",
+	"author": "Boxkeeper",
+	"about": "Greets people who join, and repeats messages every so many minutes.",
+	"rules": 1
+}

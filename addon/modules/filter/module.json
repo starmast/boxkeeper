@@ -1,0 +1,8 @@
+{
+	"id": "filter",
+	"name": "Chat filter",
+	"version": "1.0",
+	"author": "Boxkeeper",
+	"about": "Hides messages with blocked words, and slows down people who write too much. Staff are left alone.",
+	"rules": 1
+}

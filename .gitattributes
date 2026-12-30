@@ -1,0 +1,4 @@
+# The same line endings everywhere. Shell scripts don't run with Windows ones.
+* text=auto eol=lf
+# These test samples must stay exactly as they are, one with a Windows line ending on purpose.
+protocol/samples/*.msg -text

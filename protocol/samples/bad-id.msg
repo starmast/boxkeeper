@@ -1,0 +1,2 @@
+BOXKEEPER1 json 1f693cecadd5be21a295211220b3ba3f50808e788cb32ca978ed4460601fbced
+{"id":"../../evil","issued":1798400000,"expires":1798400060,"actor":{"kind":"user","steamId":"76561197960265721","name":"Owner"},"type":"ban","args":{"steamId":"76561197960265724"}}

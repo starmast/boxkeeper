@@ -1,0 +1,35 @@
+# The panel at a name of your own, with HTTPS. Caddy gets the certificate by itself, and renews it.
+#
+# 1. Point your name at this computer, and let ports 80 and 443 through.
+# 2. PANEL_NAME=panel.example.com docker compose -f packaging/compose.yml up -d
+# 3. docker compose -f packaging/compose.yml logs boxkeeper     shows the setup code
+name: boxkeeper
+services:
+  boxkeeper:
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile
+    image: boxkeeper
+    restart: unless-stopped
+    stop_grace_period: 1m # Time to stop its game servers properly.
+    environment:
+      BOXKEEPER_PublicUrl: https://${PANEL_NAME:?Set PANEL_NAME to the name of your panel, such as panel.example.com}
+      BOXKEEPER_Proxy: 172.16.0.0/12,192.168.0.0/16 # The networks Docker uses. Only Caddy can reach the panel there.
+      TZ: ${TZ:-UTC} # For the schedule, such as Europe/Berlin.
+    volumes:
+      - data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${PANEL_NAME} --to boxkeeper:40125
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy:/data
+
+volumes:
+  data:
+  caddy:

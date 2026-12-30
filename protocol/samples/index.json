@@ -1,0 +1,125 @@
+{
+  "now": 1798400000,
+  "samples": [
+    {
+      "file": "ban.msg",
+      "expect": "accept",
+      "why": "a normal ban with awkward text"
+    },
+    {
+      "file": "kick.msg",
+      "expect": "accept",
+      "why": "an empty reason is allowed"
+    },
+    {
+      "file": "close-report.msg",
+      "expect": "accept",
+      "why": "a command without a player"
+    },
+    {
+      "file": "unknown-type.msg",
+      "expect": "accept",
+      "why": "well formed; refusing it is the command's job"
+    },
+    {
+      "file": "packed.msg",
+      "expect": "accept",
+      "why": "compressed, because it is long"
+    },
+    {
+      "file": "long-but-plain.msg",
+      "expect": "accept",
+      "why": "compressing is up to the writer"
+    },
+    {
+      "file": "cut-short.msg",
+      "expect": "retry",
+      "why": "still being written"
+    },
+    {
+      "file": "header-only.msg",
+      "expect": "retry",
+      "why": "body hasn't arrived"
+    },
+    {
+      "file": "empty.msg",
+      "expect": "retry",
+      "why": "nothing written yet"
+    },
+    {
+      "file": "changed.msg",
+      "expect": "retry",
+      "why": "body doesn't match its checksum"
+    },
+    {
+      "file": "windows-newline.msg",
+      "expect": "retry",
+      "why": "header must end in a single newline"
+    },
+    {
+      "file": "packed-cut-short.msg",
+      "expect": "retry",
+      "why": "compressed and still being written"
+    },
+    {
+      "file": "not-packed.msg",
+      "expect": "retry",
+      "why": "says it is compressed, but it isn't"
+    },
+    {
+      "file": "unpacks-too-large.msg",
+      "expect": "retry",
+      "why": "a small file with more than 32 MB in it"
+    },
+    {
+      "file": "unknown-kind.msg",
+      "expect": "retry",
+      "why": "this version only has json and gzip"
+    },
+    {
+      "file": "newer.msg",
+      "expect": "newer",
+      "why": "from a later version, so not damaged"
+    },
+    {
+      "file": "newer-and-different.msg",
+      "expect": "newer",
+      "why": "only the first word is sure to stay the same"
+    },
+    {
+      "file": "older.msg",
+      "expect": "older",
+      "why": "from an earlier version"
+    },
+    {
+      "file": "version-cut-short.msg",
+      "expect": "retry",
+      "why": "this could still become 1 or 12"
+    },
+    {
+      "file": "not-json.msg",
+      "expect": "reject",
+      "why": "good checksum, but not a command"
+    },
+    {
+      "file": "expired.msg",
+      "expect": "expired",
+      "why": "too old"
+    },
+    {
+      "file": "too-long.msg",
+      "expect": "reject",
+      "why": "expiry more than 7 days away"
+    },
+    {
+      "file": "bad-id.msg",
+      "expect": "reject",
+      "why": "id has characters that aren't allowed"
+    },
+    {
+      "file": "no-actor.msg",
+      "expect": "reject",
+      "why": "nobody sent it"
+    }
+  ]
+}

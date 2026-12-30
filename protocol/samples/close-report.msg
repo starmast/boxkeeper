@@ -1,0 +1,2 @@
+BOXKEEPER1 json 9cd457bc45977b320fc08c9845b2217acf07c3e392bb7d9228955200d4d152f7
+{"id":"sample0006","issued":1798400000,"expires":1798400060,"actor":{"kind":"user","steamId":"76561197960265721","name":"Owner"},"type":"report.close","args":{"number":12,"text":"Thanks, they were warned."}}

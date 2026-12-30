@@ -1,0 +1,42 @@
+# Makes the downloads and starts them on Windows and Linux. Used by the checks and by a release.
+name: Downloads
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: tools/release.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: downloads, path: dist/release, if-no-files-found: error, retention-days: 3 }
+
+  try:
+    needs: build
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: downloads }
+      - run: sha256sum -c SHA256SUMS
+      - if: runner.os == 'Windows'
+        run: 7z x boxkeeper-*-windows.zip && tools/smoke.sh boxkeeper/Boxkeeper.exe && tools/try-update.sh boxkeeper/Boxkeeper.exe boxkeeper-*-windows.zip
+      - if: runner.os == 'Linux'
+        run: tar xzf boxkeeper-*-linux.tar.gz && tools/smoke.sh boxkeeper/boxkeeper && tools/try-update.sh boxkeeper/boxkeeper boxkeeper-*-linux.tar.gz

@@ -1,0 +1,2 @@
+BOXKEEPER1 json fbe740ea67227857538f6628a5e4e9d3a55ae793f7eaafdc8f69c4e903d927ba
+{"id":"sample0002","issued":1798400000,"expires":1798400060,"actor":{"kind":"user","steamId":"76561197960265721","name":"Owner"},"type":"kick","args":{"steamId":"76561197960265724","reason":""}}
