@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Could someone misuse it?** Then please don't write it here. Use **Report a vulnerability** under this project's **Security** tab.
+
+        **Everyone can read this.** Take out passwords, keys, the setup code, IP addresses, and the names and Steam IDs of players, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it happen?
+      placeholder: |
+        1. Open the page Bans and mutes
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Boxkeeper
+      description: "In the panel, it is under **Panel settings**, **Panel log**."
+      placeholder: "0.9.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: panel
+    attributes:
+      label: How does the panel run?
+      options:
+        - On Windows
+        - On Linux
+        - In Docker
+        - I only use the addon, without the panel
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Log, pictures, and anything else
+      description: "The log is on the pages **Console** and **Activity**. If your server is rented or doesn't run Sandbox, say so."

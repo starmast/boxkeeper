@@ -1,0 +1,28 @@
+name: Translation update
+description: A translation is wrong, sounds odd or is missing
+labels: [translation]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - German
+        - Spanish
+        - French
+        - Russian
+        - A new one
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What does it say now?
+      description: Copy the text as it is, and say where you saw it. For a new language, write its name.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What should it say?
+      description: For many texts at once, you can also change the file in `languages/` and open a pull request. The guide `docs/languages.md` explains how.

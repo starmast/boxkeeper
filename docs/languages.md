@@ -23,6 +23,8 @@ Boxkeeper speaks English, German, Spanish, French and Russian, in the game and i
 
 ## Correcting a translation
 
+For a few words, open an issue and choose "Translation update". For more, change the file:
+
 Each language is one file in [`languages`](../languages), such as `languages/de.json`. You need no programming for this. The left side is the English
 text, and the right side is the translation:
 
