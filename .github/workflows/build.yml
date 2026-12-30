@@ -16,7 +16,7 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
-      - run: tools/release.sh
+      - run: bash tools/release.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: downloads, path: dist/release, if-no-files-found: error, retention-days: 3 }
 
@@ -37,6 +37,6 @@ jobs:
         with: { name: downloads }
       - run: sha256sum -c SHA256SUMS
       - if: runner.os == 'Windows'
-        run: 7z x boxkeeper-*-windows.zip && tools/smoke.sh boxkeeper/Boxkeeper.exe && tools/try-update.sh boxkeeper/Boxkeeper.exe boxkeeper-*-windows.zip
+        run: 7z x boxkeeper-*-windows.zip && bash tools/smoke.sh boxkeeper/Boxkeeper.exe && bash tools/try-update.sh boxkeeper/Boxkeeper.exe boxkeeper-*-windows.zip
       - if: runner.os == 'Linux'
-        run: tar xzf boxkeeper-*-linux.tar.gz && tools/smoke.sh boxkeeper/boxkeeper && tools/try-update.sh boxkeeper/boxkeeper boxkeeper-*-linux.tar.gz
+        run: tar xzf boxkeeper-*-linux.tar.gz && bash tools/smoke.sh boxkeeper/boxkeeper && bash tools/try-update.sh boxkeeper/boxkeeper boxkeeper-*-linux.tar.gz

@@ -21,7 +21,7 @@ jobs:
       - run: node tools/languages.mjs check
       - run: npm ci && npm run lint && npm run build
         working-directory: panel/web
-      - run: tools/test-linux.sh
+      - run: bash tools/test-linux.sh
 
   downloads:
     uses: ./.github/workflows/build.yml
