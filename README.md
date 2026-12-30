@@ -60,8 +60,7 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 ## Not tested yet
 
 - A real rented host over the internet. The host panel, SFTP and FTP were tested against real copies of that software
-- Installing a server on Windows with the real SteamCMD. On Linux it works
-- Updating the panel from a real release on GitHub. It was tested with a copy of the releases page on the same computer, on Linux and in Docker
+- Updating the panel from a real release on GitHub. It was tested with a copy of the releases page on the same computer, on Windows, Linux and in Docker
 - Getting the addon from the Steam Workshop instead of from the panel
 - The translations. Nobody who speaks German, Spanish, French or Russian has checked them yet
 - Many real players. At most two people were on a server at a time. With 128 pretend players, 5,000 bans and 500,000 log entries, the panel and
