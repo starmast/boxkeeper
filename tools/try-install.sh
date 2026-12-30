@@ -20,7 +20,7 @@ is() { state && grep -q "$1" "$folder/state.json"; }
 fail() {
 	echo "$1"
 	echo "--- The panel:"; tail -30 "$folder/log.txt"
-	echo "--- What it wrote down:"; call "$here/api/servers/s001/activity" | grep -oE '"message":"[^"]*"' | head -20 || true
+	echo "--- What it wrote down:"; call "$here/api/servers/s001/activity" | grep -oE '"message":"[^"]*"' | sed -n 1,20p || true
 	echo "--- The server's console:"; call "$here/api/servers/s001/console" | tr '{' '\n' | tail -60 || true
 	exit 1
 }
@@ -54,7 +54,7 @@ call -d '{"text":"This is a test."}' $here/api/servers/s001/commands/announce
 echo
 call -d '' $here/api/servers/s001/stop
 until_true 3 "The server stopped." is '"status":"offline"'
-call "$here/api/servers/s001/activity" | grep -oE '"message":"[^"]*"' | head -12
+call "$here/api/servers/s001/activity" | grep -oE '"message":"[^"]*"' | sed -n 1,12p # Unlike head, sed reads to the end, so grep and curl can't fail.
 
 kill $panel
 for _ in $(seq 45); do kill -0 $panel 2>/dev/null || break; sleep 1; done

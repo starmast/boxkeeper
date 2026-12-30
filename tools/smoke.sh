@@ -9,5 +9,6 @@ for _ in $(seq 30); do curl -fs http://127.0.0.1:40177/api/session > "$folder/se
 cat "$folder/log.txt"
 grep -q '"state":"setup"' "$folder/session.json"
 script=$(curl -fs http://127.0.0.1:40177/ | grep -oE '/assets/[^"]+\.js')
-curl -fs "http://127.0.0.1:40177$script" | grep -q Boxkeeper
+curl -fs "http://127.0.0.1:40177$script" > "$folder/script.js" # Not straight into grep -q, which stops reading at the first match, and curl fails.
+grep -q Boxkeeper "$folder/script.js"
 echo "It works."
