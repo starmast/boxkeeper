@@ -210,6 +210,45 @@ public sealed class ServerTests : IDisposable
 		Assert.Equal([.. Enumerable.Range(1, 120).Select(i => "Early " + i), "Late"], Joins());
 	}
 
+	/// <summary>That can take longer than a server may be silent, and says nothing about the server.</summary>
+	[Fact]
+	public async Task A_server_stays_online_while_the_panel_catches_up()
+	{
+		await _panel.SetUpAsync();
+		await Eventually(() => Joins().Count == 1); // Pat, who is there from the start.
+		Assert.Equal([ServerStatus.Online], await _panel.CatchUpAsync(1200, 5));
+		Assert.Equal(1201, Joins().Count);
+		Assert.DoesNotContain("panel.down", _panel.PanelLines());
+	}
+
+	[Fact]
+	public async Task One_slow_list_is_no_reason_to_call_a_server_offline()
+	{
+		await _panel.SetUpAsync();
+		var isDone = false;
+		_panel.Game.Changed += part =>
+		{
+			if (part != "bans" || isDone) return;
+			Thread.Sleep(5000);
+			isDone = true;
+		};
+		_panel.Addon.Bans.Add(new Punishment(Admin, "Ada", "Cheating", null, 1, 0));
+		_panel.Addon.Rev++;
+		await Eventually(() => isDone);
+		await Task.Delay(300);
+		Assert.DoesNotContain("panel.down", _panel.PanelLines());
+	}
+
+	[Fact]
+	public async Task A_server_that_stops_while_the_panel_catches_up_is_offline()
+	{
+		await _panel.SetUpAsync();
+		await Eventually(() => Joins().Count == 1);
+		Assert.Contains(ServerStatus.Offline, await _panel.CatchUpAsync(1200, 5, () => _panel.Addon.Silent = true));
+		await Eventually(() => _panel.PanelLines().Contains("panel.down"));
+		Assert.Single(_panel.PanelLines(), "panel.down");
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

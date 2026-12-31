@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Boxkeeper.Panel.Tests;
 
+/// <summary>Starting and stopping a program on this computer. No other test runs meanwhile, because one of these keeps the whole processor busy.</summary>
+[Collection(nameof(LocalPowerTests)), CollectionDefinition(nameof(LocalPowerTests), DisableParallelization = true)]
 public sealed class LocalPowerTests
 {
 	/// <summary>A program that ends at once, without an error.</summary>
@@ -21,7 +23,7 @@ public sealed class LocalPowerTests
 			for (; rounds < 200; rounds++)
 			{
 				await power.StartAsync(CancellationToken.None);
-				await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => { while (power.IsRunning) { } })));
+				await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => OnItsOwn(() => { while (power.IsRunning) { } })));
 				Assert.NotNull(power.StoppedAt); // Whoever sees that it stopped can also see when.
 			}
 		});
@@ -29,6 +31,9 @@ public sealed class LocalPowerTests
 		Assert.True(work.IsCompleted, $"It got stuck in round {rounds}.");
 		await work;
 	}
+
+	/// <summary>Does something on a thread of its own. The shared ones have to stay free, because the panel hears on one of those that a program ended.</summary>
+	private static Task OnItsOwn(Action work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
 	/// <summary>A game server runs what others wrote, so it doesn't get the password of the panel's database.</summary>
 	[Fact]

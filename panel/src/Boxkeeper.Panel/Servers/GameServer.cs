@@ -113,6 +113,9 @@ public sealed partial class GameServer : IAsyncDisposable
 	private DateTimeOffset? _written;
 	private long _readAt;
 	private long _lookedAt;
+
+	/// <summary>When the panel last looked for a sign of life, whether or not there was one.</summary>
+	private long _listenedAt;
 	private bool _hasNews = true;
 	private bool _isBehind;
 
@@ -335,6 +338,21 @@ public sealed partial class GameServer : IAsyncDisposable
 		_heardAt = Math.Min(at - _ahead, now);
 	}
 
+	/// <summary>
+	/// Looks for a sign of life again if the last time was a while ago. Taking over a lot of events can take longer than a server may be silent, most of all
+	/// with a slow database. Without this, a server that runs would then count as offline.
+	/// </summary>
+	private async Task ListenAsync(CancellationToken cancel)
+	{
+		if (Stopwatch.GetElapsedTime(_listenedAt) < _patience.Heartbeat / 3) return;
+		_listenedAt = Stopwatch.GetTimestamp();
+		if (_connection.ReadsAreLogged)
+		{
+			if (await _addon.WrittenAsync(cancel) is { } written) HearFrom(written.ToUnixTimeSeconds());
+		}
+		else if ((await _addon.ReadHeartbeatAsync(cancel)).Snapshot is { } snapshot) HearFrom(snapshot.At);
+	}
+
 	/// <summary>Reads whatever changed since last time. A host that can't be reached is remembered, not thrown.</summary>
 	public async Task RefreshAsync(CancellationToken cancel)
 	{
@@ -347,6 +365,7 @@ public sealed partial class GameServer : IAsyncDisposable
 				await LookAsync(cancel);
 				(_failure, _failures) = (null, 0);
 				await SendHeldAsync(cancel); // Again, because the look can end before that when there is no news.
+				await ListenAsync(cancel);
 			}
 			catch (ProblemException e) { (_failure, _failures, _failedAt) = (e, _failures + 1, Stopwatch.GetTimestamp()); }
 			if (Trouble != before) Announce("server");
@@ -358,7 +377,7 @@ public sealed partial class GameServer : IAsyncDisposable
 	private async Task LookAsync(CancellationToken cancel)
 	{
 		await _connection.LookAsync(cancel);
-		_lookedAt = Stopwatch.GetTimestamp();
+		_lookedAt = _listenedAt = Stopwatch.GetTimestamp();
 		if (_connection.ReadsAreLogged && !await IsWorthReadingAsync(cancel)) return;
 
 		_hasNews = false; // Before reading, so that anything from now on counts again.
@@ -541,6 +560,7 @@ public sealed partial class GameServer : IAsyncDisposable
 			_unreadable.Remove(copy);
 			if (known is not null && found.Events.FirstOrDefault()?.Seq > _database.LastSeq(Id, found.Epoch) + 1) _hasGap = true;
 			Take(found);
+			await ListenAsync(cancel);
 		}
 		if (_epoch == snapshot.Epoch) return;
 		_epoch = snapshot.Epoch;

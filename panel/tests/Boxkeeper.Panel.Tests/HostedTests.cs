@@ -44,6 +44,17 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 	private static async Task<JsonElement> GetAsync(HttpClient browser, string address) => await browser.GetFromJsonAsync<JsonElement>(address);
 	private int Reads => _host.Log.Count(l => l.StartsWith("read ", StringComparison.Ordinal));
 
+	/// <summary>The host says that the server runs, so without a sign of life from the addon it would look unprotected.</summary>
+	[Fact]
+	public async Task Bans_count_as_enforced_while_the_panel_catches_up()
+	{
+		await SetUpAsync();
+		await Eventually(() => _panel.Joins().Count == 1); // Pat, who is there from the start.
+		Assert.Equal([ServerStatus.Online], await _panel.CatchUpAsync(1200, 5));
+		Assert.Equal(1201, _panel.Joins().Count);
+		Assert.DoesNotContain("panel.unprotected", _panel.PanelLines());
+	}
+
 	[Fact]
 	public async Task Knows_how_much_the_server_uses()
 	{
