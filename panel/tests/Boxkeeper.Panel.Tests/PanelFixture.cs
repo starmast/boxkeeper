@@ -59,14 +59,33 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 
 	public string Folder => _folder;
 
+	private readonly Lazy<TestDatabase> _database = new();
+	private readonly Lazy<Cable> _cable;
+
+	/// <summary>What the panel uses to reach its database, so that a test can cut it.</summary>
+	public Cable Cable => _cable.Value;
+
+	/// <summary>Whether a test wants to cut the cable.</summary>
+	public bool HasCable { get; init; }
+
+	/// <summary>The address of the database that the panel gets.</summary>
+	public string DatabaseAddress => HasCable || TestDatabase.Delay > TimeSpan.Zero ? Cable.Address : _database.Value.Address;
+
+	/// <summary>Where the panel keeps its data.</summary>
+	public DatabaseAddress Address => TestDatabase.IsFile ? Storage.DatabaseAddress.OfFile(Path.Combine(_folder, "panel", "boxkeeper.db")) : Storage.DatabaseAddress.Parse(_database.Value.Address);
+
 	/// <summary>The panel of the test that is running now, so that a failure can show what that panel wrote down.</summary>
 	private static readonly AsyncLocal<PanelFixture?> Current = new();
 
 	private readonly PanelLog _log = new();
 
+	/// <summary>What the panel wrote down, one line each.</summary>
+	public string Log => _log.ToString();
+
 	public PanelFixture()
 	{
 		Current.Value = this;
+		_cable = new(() => new Cable(_database.Value.Address) { Delay = TestDatabase.Delay });
 		Directory.CreateDirectory(ServerFolder);
 		foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "sbox-server*")) File.Copy(file, Path.Combine(ServerFolder, Path.GetFileName(file)));
 		foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "Boxkeeper.Panel.dll")) File.Copy(file, Path.Combine(ServerFolder, Path.GetFileName(file)));
@@ -80,6 +99,7 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 	protected override void ConfigureWebHost(IWebHostBuilder builder)
 	{
 		builder.UseSetting("Data", Path.Combine(_folder, "panel"));
+		if (!TestDatabase.IsFile) builder.UseSetting("Database", DatabaseAddress);
 		builder.UseSetting("OpenBrowser", "false");
 		builder.UseSetting("Updates", Updates);
 		if (PublicUrl is not null) builder.UseSetting("PublicUrl", PublicUrl);
@@ -109,6 +129,7 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 	public async Task<WebApplicationFactory<Program>> RestartAsync()
 	{
 		await Servers.StopAsync(CancellationToken.None);
+		Services.GetRequiredService<Database>().Release();
 		return WithWebHostBuilder(_ => { });
 	}
 
@@ -202,6 +223,8 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 	/// <summary>Everything in the panel's database, as it is on the disk.</summary>
 	public string Saved()
 	{
+		if (!TestDatabase.IsFile) return string.Join('\n', TestDatabase.Rows(Address));
+
 		// SQLite moves what is in the first file into the second and deletes the first, whenever it likes. So this order misses nothing.
 		var all = "";
 		foreach (var file in new[] { "boxkeeper.db-wal", "boxkeeper.db" })
@@ -276,7 +299,9 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 		foreach (var other in _others) other.Dispose();
 		base.Dispose(disposing);
 		if (!disposing) return;
-		Database.Release(Path.Combine(_folder, "panel", "boxkeeper.db")); // Not everyone's, because other tests are running.
+		if (TestDatabase.IsFile) Dialect.For(Address).CloseUnused(); // Not everyone's, because other tests are running.
+		else if (_database.IsValueCreated) _database.Value.Dispose();
+		if (_cable.IsValueCreated) _cable.Value.Dispose();
 		try { Directory.Delete(_folder, recursive: true); }
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Temporary folder. Windows can hold files a little longer.
 	}

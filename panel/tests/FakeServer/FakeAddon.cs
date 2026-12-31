@@ -306,18 +306,19 @@ public sealed class FakeAddon : IDisposable
 
 	private void SaveState()
 	{
+		var rev = Rev; // Before everything else. A test may change something in the meantime, and then its new number has to come with the next round.
 		foreach (var (name, list) in new[] { ("bans", Bans), ("gags", Gags), ("mutes", Mutes) })
 		{
 			// Tests add entries without a number.
 			for (var i = 0; i < list.Count && Shares; i++) if (list[i].Changed == 0) list[i] = list[i] with { Changed = list[i].At };
 			if (Shares) Last = Math.Max(Last, list.Select(p => p.Changed).DefaultIfEmpty(0).Max());
-			Write($"state/{name}.msg", new PunishmentFile(Rev, list) { Lifted = Shares ? Lifted[name] : null, Last = Last });
+			Write($"state/{name}.msg", new PunishmentFile(rev, list) { Lifted = Shares ? Lifted[name] : null, Last = Last });
 		}
-		Write("state/jails.msg", new PunishmentFile(Rev, Jails));
-		Write("state/ranks.msg", new RankFile(Rev, Ranks, Users));
-		Write("state/history.msg", new HistoryFile(Rev, History));
-		Write("state/reports.msg", new ReportFile(Rev, Reports));
-		Write("state/settings.msg", new SettingsFile(Rev, Settings["whitelist"] == "on", Allowed, 30, [], "F8", new(Limits))
+		Write("state/jails.msg", new PunishmentFile(rev, Jails));
+		Write("state/ranks.msg", new RankFile(rev, Ranks, Users));
+		Write("state/history.msg", new HistoryFile(rev, History));
+		Write("state/reports.msg", new ReportFile(rev, Reports));
+		Write("state/settings.msg", new SettingsFile(rev, Settings["whitelist"] == "on", Allowed, 30, [], "F8", new(Limits))
 		{
 			LogDays = int.Parse(Settings["logdays"]), Reasons = [new PresetReason("Prop spam", 1440), new PresetReason("Rude names", null)],
 		});
@@ -329,7 +330,7 @@ public sealed class FakeAddon : IDisposable
 		Write("snapshot.msg", new Snapshot("fake", _epoch, Now(), _seq, Name, "Flatgrass", 32, Players)
 		{
 			Game = _game, SharedRev = Shares ? Shared.Rev : null, ComputersRev = KnowsComputers ? Network?.Rev ?? 0 : null, EarnedRev = KnowsEarned ? _earnedRev : null,
-			BansRev = Rev, GagsRev = Rev, MutesRev = Rev, JailsRev = Rev, RanksRev = Rev, HistoryRev = Rev, ReportsRev = Rev, SettingsRev = Rev, AboutRev = Rev,
+			BansRev = rev, GagsRev = rev, MutesRev = rev, JailsRev = rev, RanksRev = rev, HistoryRev = rev, ReportsRev = rev, SettingsRev = rev, AboutRev = rev,
 		});
 	}
 

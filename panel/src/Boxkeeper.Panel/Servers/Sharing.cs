@@ -114,7 +114,8 @@ public sealed class SharingStore
 	public event Action? Changed;
 
 	/// <summary>Changes something. Two people saving at once can't undo each other's change. Nothing happens when it returns what it got.</summary>
-	public SharingConfig Change(Func<SharingConfig, SharingConfig> change)
+	/// <param name="save">Saves it, when there is more to change in the database along with it. Gets the setting, its new value and what that means.</param>
+	public SharingConfig Change(Func<SharingConfig, SharingConfig> change, Action<string, string, SharingConfig>? save = null)
 	{
 		lock (_lock)
 		{
@@ -123,7 +124,7 @@ public sealed class SharingStore
 
 			// From the clock, so that a panel that went back to an old backup doesn't use a number twice.
 			changed = changed with { Edition = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _config.Edition + 1) };
-			_database.SetSetting(Key, JsonSerializer.Serialize(changed, ProtocolJson.Options));
+			(save ?? ((key, value, _) => _database.SetSetting(key, value)))(Key, JsonSerializer.Serialize(changed, ProtocolJson.Options), changed);
 			_config = changed;
 		}
 		Changed?.Invoke();

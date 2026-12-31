@@ -56,6 +56,9 @@ public sealed partial class Versions(string data)
 
 	public static void MarkFailed(Downloaded version) => File.WriteAllText(Path.Combine(version.Folder, Failed), "");
 
+	/// <summary>Whether the version that is running has worked before. One that the owner installed always counts.</summary>
+	public bool IsConfirmed => All().FirstOrDefault(d => IsInside(AppContext.BaseDirectory, d.Folder)) is null or { HasWorked: true };
+
 	/// <summary>This version started, so it is safe to go on with it. Older ones aren't needed any more.</summary>
 	public void Confirm()
 	{

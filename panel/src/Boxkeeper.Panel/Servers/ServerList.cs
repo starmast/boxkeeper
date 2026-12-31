@@ -57,7 +57,8 @@ public sealed class ServerList(
 		life.ApplicationStarted.Register(() =>
 		{
 			foreach (var server in toStart) server.Control.StartWithPanel(isOff: wereRunning.Contains(server.Game.Id));
-			database.SetSetting(NextStart, null);
+			try { database.SetSetting(NextStart, null); }
+			catch (DatabaseException) { } // Then they are started once more the next time.
 		});
 	}
 
@@ -94,6 +95,7 @@ public sealed class ServerList(
 					server.Game.DeleteOldLogs();
 					await server.Control.TickAsync(server.Stopping.Token);
 				}
+				catch (DatabaseException) { }
 				catch (ProblemException e) { server.Game.Log("panel.problem", null, $"Something scheduled didn't work: {e.Text}"); }
 				catch (Exception e) when (!server.Stopping.IsCancellationRequested) { _logger.LogError(e, "The schedule of {Server} went wrong.", server.Game.Id); }
 			}
@@ -164,8 +166,14 @@ public sealed class ServerList(
 		await _changing.WaitAsync();
 		try
 		{
+			var config = Find(id)?.Game.Config;
 			await EndAsync(id);
-			database.RemoveServer(id);
+			try { database.RemoveServer(id); }
+			catch (DatabaseException) when (config is not null)
+			{
+				Run(config); // Otherwise it would only be back after the next start.
+				throw;
+			}
 		}
 		finally { _changing.Release(); }
 		Changed?.Invoke();

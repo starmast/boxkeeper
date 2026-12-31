@@ -1,5 +1,6 @@
 using Boxkeeper.Panel.Connections;
 using Boxkeeper.Panel.Protocol;
+using Boxkeeper.Panel.Storage;
 
 namespace Boxkeeper.Panel.Servers;
 
@@ -71,7 +72,7 @@ public sealed class ServerControl(GameServer server, SteamCmd steam, Backups bac
 		catch (OperationCanceledException) { }
 		catch (Exception e)
 		{
-			if (e is not ProblemException) logger.LogError(e, "{What} failed.", what);
+			if (e is not (ProblemException or DatabaseException)) logger.LogError(e, "{What} failed.", what);
 			Problem = e.Said();
 			server.Log("panel.problem", null, $"This didn't work: {what}. {Problem}");
 			server.Announce("server");

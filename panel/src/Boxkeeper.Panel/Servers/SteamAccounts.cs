@@ -59,6 +59,7 @@ public sealed class SteamAccounts(Database database, IHttpClientFactory http, Pa
 			await foreach (var (server, steamId, name) in _queue.Reader.ReadAllAsync(stoppingToken))
 			{
 				try { await CheckAsync(server, steamId, name, stoppingToken); }
+				catch (DatabaseException) { }
 				catch (Exception e) when (e is not OperationCanceledException) { logger.LogError(e, "Couldn't check a Steam account."); }
 			}
 		}

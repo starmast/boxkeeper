@@ -30,6 +30,19 @@ public sealed class LocalPowerTests
 		await work;
 	}
 
+	/// <summary>A game server runs what others wrote, so it doesn't get the password of the panel's database.</summary>
+	[Fact]
+	public void Started_programs_do_not_get_the_address_of_the_database()
+	{
+		// The panels in the other tests don't look at these two, unless they are to copy something.
+		string[] secret = ["BOXKEEPER_CopyFromPassword", "BOXKEEPER_COPYFROMPASSWORD"];
+		foreach (var name in secret) Environment.SetEnvironmentVariable(name, "hunter2");
+		Environment.SetEnvironmentVariable("BOXKEEPER_TEST_OTHER", "stays");
+		var start = LocalConnection.Starting(Brief);
+		Assert.DoesNotContain(start.Environment, e => e.Value == "hunter2" || e.Key.StartsWith("BOXKEEPER_Database", StringComparison.OrdinalIgnoreCase));
+		Assert.Equal("stays", start.Environment["BOXKEEPER_TEST_OTHER"]);
+	}
+
 	[Fact]
 	public async Task Knows_how_much_the_server_uses()
 	{

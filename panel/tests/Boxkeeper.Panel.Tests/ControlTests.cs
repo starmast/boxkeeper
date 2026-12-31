@@ -289,7 +289,7 @@ public sealed class ControlTests : IDisposable
 		await Eventually(() => _panel.Game.Console.Since(0).Any(l => l.Text.Contains("+hostname Better name +maxplayers 12 +sv_password ••• +port 30000", StringComparison.Ordinal)), 20);
 
 		Assert.DoesNotContain("openSesame", _panel.Saved(), StringComparison.Ordinal);
-		await using var again = _panel.WithWebHostBuilder(_ => { });
+		await using var again = await _panel.RestartAsync();
 		Assert.Equal("openSesame", again.Services.GetRequiredService<ServerList>().All[0].Game.Config.Password);
 	}
 

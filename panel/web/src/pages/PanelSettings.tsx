@@ -10,7 +10,7 @@ import { Lines } from './Activity'
 import { KeysPanel } from './Keys'
 import { Updates } from './Updates'
 
-type Info = { owners: { steamId: string; name: string }[]; accounts: { isOn: boolean; newDays: number }; /** What the panel's own log is written in. */ language: string; appeals: { isOn: boolean; retryDays: number; /** Null when only the browser knows it. */ address: string | null }; version: string }
+type Info = { owners: { steamId: string; name: string }[]; accounts: { isOn: boolean; newDays: number }; /** What the panel's own log is written in. */ language: string; appeals: { isOn: boolean; retryDays: number; /** Null when only the browser knows it. */ address: string | null }; database: { product: string; /** The computer it is on, or null for a file of the panel's own. */ place: string | null }; version: string }
 
 export function PanelPage({ session, servers, onServersChange, onSessionChange }: { session: SignedIn; servers: ServerLine[]; onServersChange: () => void; onSessionChange: () => Promise<void> }) {
   const { open } = useFrame()
@@ -90,6 +90,11 @@ export function PanelPage({ session, servers, onServersChange, onSessionChange }
       {info.data && <AccountsForm key={JSON.stringify(info.data.accounts)} saved={info.data.accounts} onDone={refresh} />}
       {info.data && <AppealsForm key={`appeals ${JSON.stringify(info.data.appeals)}`} saved={info.data.appeals} servers={servers} onDone={refresh} />}
       <KeysPanel servers={servers} onChange={activity.reload} />
+      {info.data && (
+        <Panel title={t('Database')} note={info.data.database.place === null
+          ? t("The panel keeps its data in a file in its data folder. It can use PostgreSQL, MySQL or MariaDB instead. docs/database.md says how.")
+          : t("The panel keeps its data in {0} on {1}. Back it up together with the panel's data folder, which has the keys to the saved passwords.", info.data.database.product, info.data.database.place)} />
+      )}
       <PasswordForm onDone={refresh} />
       <Panel title={t('Sign everyone out')} note={t('For when a phone or computer with the panel open was lost. Everyone has to sign in again, except you in this browser.')}
         action={<button onClick={signOutEveryone}>{t('Sign everyone out')}</button>} />

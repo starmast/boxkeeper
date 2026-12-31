@@ -20,7 +20,8 @@ already on this computer", and enter the full path of `panel/tests/FakeServer/bi
 ## Tests
 
 `dotnet test` in `panel` runs the panel's tests. `tools/test-linux.sh` runs them in Linux with Docker, along with the ones that need an SFTP
-and FTP server. GitHub does the same for every pull request.
+and FTP server. With `--database postgres`, `mysql` or `mariadb` in front of everything else, the panels in the tests keep their data in the oldest
+version of that which Boxkeeper supports. GitHub does all four for every pull request.
 
 The addon has a self test that runs inside a real server. Use a server just for testing, as it is never part of the finished addon:
 
@@ -49,7 +50,7 @@ missing, and GitHub runs it too. [Languages](docs/languages.md) explains the res
 - `protocol/`: the file format the two use to talk to each other, with examples that both are tested with
 - `packaging/`: the Docker image, and what comes with the downloads
 - `tools/`: `release.sh` makes the downloads, `smoke.sh <program>` checks one, `try-update.sh <program> <its download>` updates it to a
-  pretend newer version and to a broken one, `try-install.sh <program>` installs a real server with it (about 10 GB), `test-linux.sh` runs the tests, and `languages.mjs` looks after the translations
+  pretend newer version and to a broken one, `try-database.sh <program> <address>` moves its data into an empty database and back, `try-install.sh <program>` installs a real server with it (about 10 GB), `test-linux.sh` runs the tests, and `languages.mjs` looks after the translations
 - `docs/`: guides for server owners
 
 ## Good to know
@@ -62,6 +63,9 @@ missing, and GitHub runs it too. [Languages](docs/languages.md) explains the res
   files in the server's data folder.
 - Nothing in `addon/core/` may name a class of one gamemode.
 - What [the API guide](docs/api.md) describes stays the same, because other people's programs rely on it. Add to it, but don't change or remove anything.
+- **The panel's tables only ever grow.** Add tables, optional columns and indexes, but don't change or remove any. When a new version of the panel
+  doesn't start, the one before it goes on with the same [database](docs/database.md). They are in `Storage/Tables.cs` for database servers and in
+  `Storage/Dialect.cs` for the file. Write queries so that all four databases understand them, and put what can't be the same into `Dialect.cs`.
 - Don't copy code from other admin addons unless their licence allows it under MIT.
 - A new version: change `VERSION` and the same number in `addon/core/host.server.csx`, then push a tag such as `v0.9.1`. GitHub makes a draft
   release with the downloads. Panels only see it once you publish it, and never see a prerelease.

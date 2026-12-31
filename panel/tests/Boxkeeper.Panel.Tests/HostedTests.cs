@@ -330,8 +330,13 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 		Assert.Equal(HttpStatusCode.Conflict, (await owner.DeleteAsync($"{One}/waiting/{Id(4)}")).StatusCode);
 
 		// The panel restarts in the meantime.
-		await using (var again = _panel.WithWebHostBuilder(_ => { })) // The first one goes on too. That mustn't do anything twice.
-			Assert.Equal(["ban", "unban", "rank.set"], again.Services.GetRequiredService<ServerList>().All[0].Game.Held.Select(h => h.Command.Type));
+		string[] stillWaiting = ["ban", "unban", "rank.set"];
+		if (TestDatabase.IsFile)
+		{
+			await using var again = _panel.WithWebHostBuilder(_ => { }); // The first one goes on too. That mustn't do anything twice.
+			Assert.Equal(stillWaiting, again.Services.GetRequiredService<ServerList>().All[0].Game.Held.Select(h => h.Command.Type));
+		}
+		else Assert.Equal(stillWaiting, TestDatabase.In(_panel.Address, db => db.Rows("SELECT json FROM [held] ORDER BY id", r => JsonSerializer.Deserialize<Command>(r.Text(0), ProtocolJson.Options)!.Type)));
 
 		await _host.ComeBackAsync();
 		await Eventually(() => _panel.Addon.Received.Count == 3 && _panel.Game.Status == ServerStatus.Online);

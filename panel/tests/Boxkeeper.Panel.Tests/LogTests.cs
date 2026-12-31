@@ -117,7 +117,7 @@ public sealed class LogTests : IDisposable
 	public void An_older_panels_history_still_says_how_far_it_has_read()
 	{
 		var file = Path.Combine(_panel.Folder, "old", "boxkeeper.db");
-		var database = new Database(file);
+		var database = TestDatabase.Open(file);
 		database.AddEvents("s001", "b", [Joined("A") with { Seq = 7, At = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }]);
 		database.AddEvents("s001", "a", [Joined("B") with { Seq = 3, At = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }]);
 		using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + file))
@@ -127,9 +127,9 @@ public sealed class LogTests : IDisposable
 			drop.CommandText = "DROP TABLE runs";
 			drop.ExecuteNonQuery();
 		}
-		database = new Database(file);
+		database = TestDatabase.Open(file);
 		Assert.Equal((7, 3, 0, "a"), (database.LastSeq("s001", "b"), database.LastSeq("s001", "a"), database.LastSeq("s002", "a"), database.LastEpoch("s001")));
-		Database.Release(file);
+		database.Release();
 	}
 
 	[Fact]

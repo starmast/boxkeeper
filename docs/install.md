@@ -135,7 +135,8 @@ and your staff.
 
 The owner of the panel sees a notice when there is a new version. Under **Panel settings**, **Update** installs it and restarts the panel,
 which takes a few seconds. The servers that the panel runs restart along with it and get the new addon. Everything that was running starts
-again. If the new version doesn't start, the old one comes back by itself, with the data from before the update.
+again. If the new version doesn't start, the old one comes back by itself, with the data from before the update. In
+[a database of your own](database.md#backups), it goes on with what is there.
 
 There you also choose what happens with later versions: the panel can tell you, install them by itself when nobody is playing, or not look.
 
@@ -184,12 +185,12 @@ one it downloaded.
 You can't always go back to an older version. If the server's bans and ranks were saved by a newer one, an older addon doesn't start and
 says so, because it would lose them. Install the newer version again, or restore the backup from before the update. To go back to an older panel,
 close it, delete the folder `program` in its data, and put `before-update.db` there in the place of `boxkeeper.db`. The panel deletes that
-copy after 30 days.
+copy after 30 days. In [a database of your own](database.md), there is no such copy, and an older panel can use the same tables.
 
 ## Moving, backing up and removing
 
 - Everything the panel knows is in its data folder: `boxkeeper-data` next to the program, `/var/lib/boxkeeper` for the service, or the
-  volume in Docker. Close the panel before you copy it.
+  volume in Docker. Close the panel before you copy it. If it uses [a database of your own](database.md#backups), copy both.
 - That folder has the keys to your host passwords and webhooks. Keep copies of it as safe as those passwords.
 - On Windows those keys only work for your own account on the same computer. After moving, enter host passwords, server passwords and
   webhooks again.
@@ -209,6 +210,7 @@ Add these after the program's name, such as `--ResetPassword true`. Each also wo
 | `--Proxy 10.0.0.2` | The proxy's address or network, if it runs on another computer. Commas between several |
 | `--Url http://127.0.0.1:40126` | Where the panel listens, such as another port |
 | `--Data <folder>`, `--Backups <folder>` | Where the panel keeps its data and backups |
+| `--Database <address>`, `--CopyFrom <address>` | Keeps the data in [PostgreSQL, MySQL or MariaDB](database.md), and brings it from there. The guide shows safer places for the address |
 | `--ResetPassword true` | Forgets the recovery password and shows a new setup code. Servers and settings stay |
 | `--OpenBrowser false` | Doesn't open your browser at the start |
 | `--Updates off` | Never looks for new versions of the panel. A project on GitHub, such as `someone/boxkeeper`, gets them from there |
@@ -243,5 +245,6 @@ You can add the panel later. It finds the ranks, bans and history that are alrea
   If it is, the console shows what is wrong. Bans don't work until this is solved.
 - **You forgot the recovery password:** start the panel once with `--ResetPassword true`. Staff who sign in with Steam aren't affected.
 - **"Boxkeeper can't write to …":** move the program to a folder of your own, or choose another one with `--Data`.
+- **Something about the database:** see [when the panel doesn't start](database.md#when-the-panel-doesnt-start).
 - **A game update broke something:** s&box changes often. Check for a newer Boxkeeper. You can stop the addon from loading by deleting its
   folder on the server, and its data stays.

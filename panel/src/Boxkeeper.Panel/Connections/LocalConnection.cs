@@ -60,10 +60,15 @@ public sealed class LocalConnection : IServerConnection
 		return names.Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
 	}
 
+	private static readonly string[] Private = ["BOXKEEPER_Database", "BOXKEEPER_CopyFrom"];
+
 	/// <summary>How to start a program. A .NET program without its own .exe is started with "dotnet".</summary>
 	public static ProcessStartInfo Starting(string program)
 	{
 		var start = new ProcessStartInfo(program) { WorkingDirectory = Path.GetDirectoryName(program)!, UseShellExecute = false, CreateNoWindow = true };
+
+		// The address of the panel's database, with its password, is only for the panel.
+		foreach (var name in start.Environment.Keys.Where(k => Private.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase))).ToList()) start.Environment.Remove(name);
 		if (!program.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) return start;
 		start.FileName = "dotnet";
 		start.ArgumentList.Add(program);

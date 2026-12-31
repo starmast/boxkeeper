@@ -43,6 +43,8 @@ Only the newest version gets fixes.
   hours that each server reports, but they are never ranks for staff.
 - **On Linux and in Docker, file permissions protect the encryption keys.** Someone who can read the panel's data folder as its user or as
   root can read the saved passwords. On Windows the keys are also tied to your Windows account. Keep copies of that folder safe.
+- **If the panel uses [a database of your own](docs/database.md), whoever can write to that controls the panel.** They could make themselves an owner. Give
+  it a user of its own, keep the internet away from it, and use encryption if it is on another computer.
 - **Use HTTPS when others open the panel.** See [installing](docs/install.md#https). Without it, passwords, sessions and keys can be read on the
   way.
 - **For ban appeals, everyone has to be able to reach the panel.** The page for staff is then at the same address. Leave appeals off, and

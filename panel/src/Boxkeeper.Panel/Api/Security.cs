@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using Boxkeeper.Panel.Auth;
 using Boxkeeper.Panel.Connections;
 using Boxkeeper.Panel.Servers;
+using Boxkeeper.Panel.Storage;
 
 namespace Boxkeeper.Panel.Api;
 
@@ -123,6 +124,11 @@ public static class Security
 		{
 			context.Response.StatusCode = StatusCodes.Status409Conflict;
 			await context.Response.WriteAsJsonAsync(new Problem(e.Text));
+		}
+		catch (DatabaseException) when (!context.Response.HasStarted)
+		{
+			context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+			await context.Response.WriteAsJsonAsync(new Problem(DatabaseException.Text));
 		}
 	});
 }

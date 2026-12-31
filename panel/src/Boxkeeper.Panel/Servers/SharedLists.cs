@@ -29,8 +29,11 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 
 	private readonly Lock _lock = new();
 	private readonly SemaphoreSlim _wake = new(0, 1);
-	private readonly Dictionary<(string Pool, string Kind), Dictionary<string, SharedEntry>> _shared = database.Shared();
-	private readonly Dictionary<(string Server, string Kind), Dictionary<string, long>> _seen = database.SharedSeen();
+	private Dictionary<(string Pool, string Kind), Dictionary<string, SharedEntry>> _shared = database.Shared();
+	private Dictionary<(string Server, string Kind), Dictionary<string, long>> _seen = database.SharedSeen();
+
+	/// <summary>Whether something couldn't be saved, so that these two may not be what is in the database.</summary>
+	private bool _isUnsaved;
 
 	/// <summary>What was last sent, by server and list: the edition of the list it was for, when, and how often in a row.</summary>
 	private readonly ConcurrentDictionary<(string Server, string Kind), (long Rev, long At, int Tries)> _sent = new();
@@ -64,6 +67,7 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 			while (true)
 			{
 				try { Step(stoppingToken); }
+				catch (DatabaseException) { } // It all waits until the database is back.
 				catch (Exception e) when (!stoppingToken.IsCancellationRequested) { logger.LogError(e, "Couldn't compare what the servers share."); }
 				await _wake.WaitAsync(patience.Sharing, stoppingToken);
 			}
@@ -100,6 +104,7 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 		SharingConfig config;
 		lock (_lock)
 		{
+			ReadAgain();
 			config = store.Config; // It doesn't change while this holds the lock, apart from the staff.
 			foreach (var kind in SharedKinds.All)
 			{
@@ -143,6 +148,24 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 			Send(server, parcels[server.Id], cancel);
 		}
 		if (hasNews) Changed?.Invoke();
+	}
+
+	/// <summary>
+	/// Goes back to what is in the database if the last change didn't get there. Otherwise the servers could hear of something that the panel
+	/// knows nothing about after its next start, such as a ban that was lifted.
+	/// </summary>
+	private void ReadAgain()
+	{
+		if (!_isUnsaved) return;
+		(_shared, _seen) = (database.Shared(), database.SharedSeen());
+		_isUnsaved = false;
+	}
+
+	private void SaveShared(IEnumerable<(string Pool, string Kind, string SteamId, SharedEntry? Entry)> entries, IEnumerable<(string Server, string Kind, string SteamId, long? Changed)> seen)
+	{
+		_isUnsaved = true;
+		database.SaveShared(entries, seen);
+		_isUnsaved = false;
 	}
 
 	/// <summary>Takes people off the staff list whose time is over. Their rank has stopped to count by itself.</summary>
@@ -203,7 +226,7 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 					}
 				}
 			}
-			catch (OperationCanceledException) { }
+			catch (Exception e) when (e is OperationCanceledException or DatabaseException) { }
 			catch (Exception e) { logger.LogError(e, "Couldn't send {Server} what it shares.", server.Id); }
 			finally
 			{
@@ -228,9 +251,10 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 		{
 			// Unless it has left in the meantime.
 			if (store.Config.PoolOf(server, kind) is null) return;
+			ReadAgain();
 			var seen = SeenBy(server, kind);
 			foreach (var change in changes.Where(c => c.Entry is not null)) seen[change.SteamId] = change.Entry!.Changed;
-			database.SaveShared([], changes.Where(c => c.Entry is not null).Select(c => (server, kind, c.SteamId, (long?)c.Entry!.Changed)));
+			SaveShared([], changes.Where(c => c.Entry is not null).Select(c => (server, kind, c.SteamId, (long?)c.Entry!.Changed)));
 		}
 	}
 
@@ -248,7 +272,7 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 			seen.AddRange(member.Seen.Where(s => old.GetValueOrDefault(s.Key) != s.Value).Select(s => (member.Id, kind, s.Key, (long?)s.Value)));
 			seen.AddRange(old.Keys.Where(id => !member.Seen.ContainsKey(id)).Select(id => (member.Id, kind, id, (long?)null)));
 		}
-		if (changed.Count + seen.Count > 0) database.SaveShared(changed.Select(id => (pool, kind, id, shared.GetValueOrDefault(id))), seen);
+		if (changed.Count + seen.Count > 0) SaveShared(changed.Select(id => (pool, kind, id, shared.GetValueOrDefault(id))), seen);
 	}
 
 	// Changing who shares what
@@ -260,30 +284,30 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 	{
 		lock (_lock)
 		{
+			ReadAgain();
 			var before = store.Config;
+
+			// A server that comes to a list starts from the beginning, also when it was there before.
+			List<(string Server, string Kind)> Moved(SharingConfig after) =>
+				[.. servers.All.SelectMany(s => SharedKinds.All.Where(k => before.PoolOf(s.Game.Id, k) != after.PoolOf(s.Game.Id, k)).Select(k => (s.Game.Id, k)))];
+
+			// Nobody follows a list that isn't shared any more. If it is one day, what was lifted since then must not come back.
+			List<(string Pool, string Kind)> Unused(SharingConfig after) => [.. _shared.Keys.Where(k => !after.HasList(k.Pool, k.Kind))];
+
 			var after = store.Change(old =>
 			{
 				var config = change(old);
 				var left = servers.All.SelectMany(s => SharedKinds.All.Where(k => old.PoolOf(s.Game.Id, k) is { } pool && pool != config.PoolOf(s.Game.Id, k)).Select(k => $"{s.Game.Id}/{k}"));
 				return isCleaning ? config with { Cleaning = [.. config.Cleaning.Union(left)] } : config;
-			});
+			}, (key, value, changed) => database.SetSetting(key, value, Unused(changed), Moved(changed)));
 
-			// A server that comes to a list starts from the beginning, also when it was there before.
-			foreach (var server in servers.All)
-				foreach (var kind in SharedKinds.All.Where(k => before.PoolOf(server.Game.Id, k) != after.PoolOf(server.Game.Id, k)))
-				{
-					_seen.Remove((server.Game.Id, kind));
-					_open.TryRemove((server.Game.Id, kind), out _);
-					_sent.TryRemove((server.Game.Id, kind), out _);
-					database.ForgetSeen(server.Game.Id, kind);
-				}
-
-			// Nobody follows a list that isn't shared any more. If it is one day, what was lifted since then must not come back.
-			foreach (var (pool, kind) in _shared.Keys.Where(k => !after.HasList(k.Pool, k.Kind)).ToList())
+			foreach (var place in Moved(after))
 			{
-				_shared.Remove((pool, kind));
-				database.ForgetShared(pool, kind);
+				_seen.Remove(place);
+				_open.TryRemove(place, out _);
+				_sent.TryRemove(place, out _);
 			}
+			foreach (var place in Unused(after)) _shared.Remove(place);
 		}
 		Changed?.Invoke();
 	}
@@ -329,6 +353,17 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 	{
 		var id = server.Id;
 		_leaving[id] = true;
+		try { await LeaveAsync(server, cancel); }
+		catch
+		{
+			_leaving.TryRemove(id, out _); // It stays after all.
+			throw;
+		}
+	}
+
+	private async Task LeaveAsync(GameServer server, CancellationToken cancel)
+	{
+		var id = server.Id;
 		if (_sending.TryGetValue(id, out var sending)) await sending;
 		await server.RefreshAsync(cancel); // Its lists have to be the newest, or the addon would leave them as they are.
 		Use(c => c with { Groups = [.. c.Groups.Select(g => g with { Servers = [.. g.Servers.Where(s => s != id)] })], OnlyReceive = [.. c.OnlyReceive.Where(s => s != id)], Cleaning = [.. c.Cleaning.Where(x => !x.StartsWith(id + "/", StringComparison.Ordinal))] }, false);
@@ -387,6 +422,7 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 	{
 		lock (_lock)
 		{
+			ReadAgain();
 			var config = store.Config;
 			if (!config.HasList(pool, kind)) throw new ProblemException($"That isn't shared there any more.");
 			var shared = ListOf(pool, kind);
@@ -396,10 +432,11 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 
 			var members = servers.All.Where(s => config.PoolOf(s.Game.Id, kind) == pool).Select(s => MemberOf(s.Game, config, kind, [])).OfType<Member>();
 			var number = Math.Max(Now(), Math.Max(Highest(shared, members), shared.GetValueOrDefault(steamId)?.Changed ?? 0) + 1);
-			shared[steamId] = wanted is null
+			var entry = wanted is null
 				? new SharedEntry(there!.Entry with { Changed = number, From = ThePanel }, null, IsLifted: true, LiftedBy: by)
 				: new SharedEntry(wanted with { Changed = number, From = ThePanel, Locked = false }, null, ByOwner: byOwner || (there is { ByOwner: true } && there.Entry.By == wanted.By));
-			database.SaveShared([(pool, kind, steamId, shared[steamId])], []);
+			SaveShared([(pool, kind, steamId, entry)], []);
+			shared[steamId] = entry;
 		}
 		Changed?.Invoke();
 		Wake();

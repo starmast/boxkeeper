@@ -48,11 +48,16 @@ public sealed class Samples(ServerList servers, Database database, Patience pati
 			{
 				await Task.Delay(patience.Sample, stoppingToken);
 				try { Look(); }
+				catch (DatabaseException) { }
 				catch (Exception e) { logger.LogError(e, "Couldn't write down how busy the servers are."); }
 			}
 		}
 		catch (OperationCanceledException) { }
-		foreach (var (id, slot) in _slots) Save(id, slot);
+		try
+		{
+			foreach (var (id, slot) in _slots) Save(id, slot);
+		}
+		catch (DatabaseException) { }
 	}
 
 	private void Look()

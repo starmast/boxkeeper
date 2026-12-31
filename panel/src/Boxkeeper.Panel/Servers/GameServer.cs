@@ -142,15 +142,20 @@ public sealed partial class GameServer : IAsyncDisposable
 		_addon = new AddonFiles(_connection.Files, () => Config.Game, TimeSpan.FromSeconds(Math.Max(1, _connection.Pace.TotalSeconds * 8)));
 
 		// From the last time the panel could reach the server, so that staff can sign in and work before it can do so again.
-		Ranks = database.Remembered<RankFile>(Id, "ranks");
-		Bans = database.Remembered<PunishmentFile>(Id, "bans");
-		Gags = database.Remembered<PunishmentFile>(Id, "gags");
-		Mutes = database.Remembered<PunishmentFile>(Id, "mutes");
-		Jails = database.Remembered<PunishmentFile>(Id, "jails");
-		History = database.Remembered<HistoryFile>(Id, "history");
-		Reports = database.Remembered<ReportFile>(Id, "reports");
-		Settings = database.Remembered<SettingsFile>(Id, "settings");
-		About = database.Remembered<About>(Id, "about");
+		T? Remembered<T>(string name) where T : class
+		{
+			try { return database.Remembered<T>(Id, name); }
+			catch (DatabaseException) { return null; }
+		}
+		Ranks = Remembered<RankFile>("ranks");
+		Bans = Remembered<PunishmentFile>("bans");
+		Gags = Remembered<PunishmentFile>("gags");
+		Mutes = Remembered<PunishmentFile>("mutes");
+		Jails = Remembered<PunishmentFile>("jails");
+		History = Remembered<HistoryFile>("history");
+		Reports = Remembered<ReportFile>("reports");
+		Settings = Remembered<SettingsFile>("settings");
+		About = Remembered<About>("about");
 
 		if (_connection.Power is not { } power) return;
 		power.Line += Hear;
@@ -277,7 +282,8 @@ public sealed partial class GameServer : IAsyncDisposable
 	public bool IsNews(string about, string value)
 	{
 		if (_database.GetSetting($"{about}.{Id}") == value) return false;
-		_database.SetSetting($"{about}.{Id}", value);
+		try { _database.SetSetting($"{about}.{Id}", value); }
+		catch (DatabaseException) { } // Then it is news once more after the panel was started again.
 		return true;
 	}
 
@@ -381,12 +387,34 @@ public sealed partial class GameServer : IAsyncDisposable
 		{
 			About = about;
 			_have["about"] = (snapshot.Epoch, snapshot.AboutRev);
-			_database.Remember(Id, "about", about);
+			_uncopied["about"] = about;
 			Announce("settings");
 		}
 
-		if (Snapshot is not null) await ReadEventsAsync(Snapshot, cancel);
+		// The panel goes on with what it read, also when it can't write it down now. The events stay on the server until then.
+		_isUnsaved = true;
+		try
+		{
+			if (_database.IsWorthTrying)
+			{
+				foreach (var (name, list) in _uncopied.ToList())
+				{
+					_database.Remember(Id, name, list);
+					_uncopied.Remove(name);
+				}
+				if (Snapshot is not null) await ReadEventsAsync(Snapshot, cancel);
+				_isUnsaved = false;
+			}
+		}
+		catch (DatabaseException) { }
+		if (_isUnsaved && Snapshot is not null) await FindAnswersAsync(Snapshot, cancel);
 	}
+
+	/// <summary>Whether the panel read something that it couldn't write down, because its database is away.</summary>
+	private bool _isUnsaved;
+
+	/// <summary>Lists that were read, but of which there is no copy in the database yet.</summary>
+	private readonly Dictionary<string, object?> _uncopied = [];
 
 	/// <summary>
 	/// Whether the panel can go on with the addon's other files. It can't when either side is too old for the other, or when the
@@ -424,7 +452,7 @@ public sealed partial class GameServer : IAsyncDisposable
 		_written = written;
 		HearFrom(written.ToUnixTimeSeconds());
 
-		if (_heartbeat is null || _hasNews || _isBehind) return true;
+		if (_heartbeat is null || _hasNews || _isBehind || (_isUnsaved && _database.IsWorthTrying)) return true;
 		return isNew && Now() - _readAt >= (Power is { HearsConsole: true } ? _patience.QuietRead : _patience.DeafRead).TotalSeconds;
 	}
 
@@ -441,7 +469,7 @@ public sealed partial class GameServer : IAsyncDisposable
 		else if (have is null || wasRead) return have;
 
 		// If the server can be reached and has no such list, what the panel remembers isn't true any more.
-		_database.Remember(Id, name, read);
+		_uncopied[name] = read;
 		Announce(name);
 		return read;
 	}
@@ -548,20 +576,40 @@ public sealed partial class GameServer : IAsyncDisposable
 	{
 		var last = _database.LastSeq(Id, file.Epoch);
 		var events = file.Events.Where(e => e is { Type: not null } && e.Seq > last).ToList();
-		if (_hasGap && events.Count > 0)
-		{
-			// Before adding them, so that it stands where the missing events would have been.
-			_hasGap = false;
-			Log("panel.gap", null, $"Something may be missing here. The server no longer had everything from the time when the panel couldn't reach it, or a file was damaged.");
-		}
-		var added = _database.AddEvents(Id, file.Epoch, events);
+
+		// Before the events, so that it stands where the missing ones would have been.
+		var gap = !_hasGap || events.Count == 0 ? null : Database.LineOf("panel.gap", null,
+			$"Something may be missing here. The server no longer had everything from the time when the panel couldn't reach it, or a file was damaged.", Language);
+		var added = _database.AddEvents(Id, file.Epoch, events, gap);
 		if (added.Count > 0) Announce("activity");
+		if (gap is not null)
+		{
+			_hasGap = false;
+			Happened?.Invoke(gap);
+		}
 		foreach (var e in added)
 		{
 			Happened?.Invoke(e);
-			if (e.Type == "command.result" && e.Command is not null && _waiting.TryRemove(e.Command, out var waiting))
-				waiting.TrySetResult(e.Ok == true ? CommandOutcome.Done(Text.Raw(e.Message ?? "Done.")) with { Count = e.Count } : CommandOutcome.Refused(Text.Raw(e.Message ?? "Refused.")));
+			Answer(e);
 		}
+	}
+
+	/// <summary>Looks for answers in the newest events, without taking those over. Whoever waits for one doesn't need the database.</summary>
+	private async Task FindAnswersAsync(Snapshot snapshot, CancellationToken cancel)
+	{
+		foreach (var seq in new[] { snapshot.Seq, snapshot.Seq - EventFile.Size }.Where(s => s > 0))
+		{
+			if (_waiting.IsEmpty) return;
+			if (await _addon.ReadAsync<EventFile>("events/" + EventFile.NameOf(snapshot.Epoch, seq), cancel) is not { Events: { } events }) continue;
+			foreach (var e in events.Where(e => e is not null)) Answer(e);
+		}
+	}
+
+	/// <summary>Hands out the addon's answer to a command, if this is one.</summary>
+	private void Answer(AddonEvent e)
+	{
+		if (e.Type == "command.result" && e.Command is not null && _waiting.TryRemove(e.Command, out var waiting))
+			waiting.TrySetResult(e.Ok == true ? CommandOutcome.Done(Text.Raw(e.Message ?? "Done.")) with { Count = e.Count } : CommandOutcome.Refused(Text.Raw(e.Message ?? "Refused.")));
 	}
 
 	/// <summary>Sends a command and waits a moment for the addon's answer.</summary>
@@ -614,7 +662,7 @@ public sealed partial class GameServer : IAsyncDisposable
 	private static CommandOutcome CantWrite(Exception e) => CommandOutcome.Refused($"The panel couldn't reach the server's files: {e.Said()}");
 
 	/// <summary>The commands that wait until the server can be reached, in the order they were given.</summary>
-	public List<HeldCommand> Held => _database.Held(Id);
+	public IReadOnlyList<HeldCommand> Held => _database.Held(Id);
 
 	private CommandOutcome Hold(HeldCommand held)
 	{
@@ -630,28 +678,37 @@ public sealed partial class GameServer : IAsyncDisposable
 		await _sendingHeld.WaitAsync(cancel);
 		try
 		{
-			if (!_database.LetGo(Id, id)) return false;
+			if (_sent.Contains(id) || !_database.LetGo(Id, id)) return false;
 			Announce("waiting");
 			return true;
 		}
 		finally { _sendingHeld.Release(); }
 	}
 
+	/// <summary>Commands that waited and were sent, but are still on the list because the database is away.</summary>
+	private readonly HashSet<string> _sent = [];
+
 	/// <summary>
 	/// Sends the commands that were waiting. If the panel ends in between, one of them may be sent again. It keeps its ID, so the addon still runs it once.
 	/// </summary>
 	private async Task SendHeldAsync(CancellationToken cancel)
 	{
-		if (!_hasHeld || _isOutdated) return;
+		if ((!_hasHeld && _sent.Count == 0) || _isOutdated) return;
 		await _sendingHeld.WaitAsync(cancel);
 		try
 		{
 			_hasHeld = false; // Before looking, so that anything from now on counts again.
 			foreach (var (file, command) in _database.Held(Id))
 			{
-				if (command.Expires > Now() + _ahead) await _addon.WriteAsync("inbox/" + file, command, cancel);
-				else Log("panel.problem", command.Actor, $"The panel couldn't reach the server for a week, so this wasn't done: {Describe(command)}.");
-				_database.LetGo(Id, command.Id);
+				if (!_sent.Contains(command.Id))
+				{
+					if (command.Expires > Now() + _ahead) await _addon.WriteAsync("inbox/" + file, command, cancel);
+					else Log("panel.problem", command.Actor, $"The panel couldn't reach the server for a week, so this wasn't done: {Describe(command)}.");
+					_sent.Add(command.Id);
+				}
+				try { _database.LetGo(Id, command.Id); }
+				catch (DatabaseException) { continue; } // It is off the list later.
+				_sent.Remove(command.Id);
 				Announce("waiting");
 			}
 		}

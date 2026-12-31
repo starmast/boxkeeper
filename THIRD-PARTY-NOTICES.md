@@ -7,6 +7,8 @@ Boxkeeper's downloads include these. Boxkeeper itself is under the [MIT license]
 | [.NET](https://github.com/dotnet/dotnet) runtime, ASP.NET Core and Microsoft.Data.Sqlite | .NET Foundation and contributors, Microsoft Corporation | MIT. Its own notices come with each download |
 | [FluentFTP](https://github.com/robinrodricks/FluentFTP) | Copyright (c) 2015 Robin Rodricks and FluentFTP Contributors | MIT |
 | [SSH.NET](https://github.com/sshnet/SSH.NET) | Copyright (c) Renci 2010-2026 | MIT |
+| [MySqlConnector](https://github.com/mysql-net/MySqlConnector) | Copyright (c) 2016-2026 Bradley Grainger | MIT |
+| [Npgsql](https://github.com/npgsql/npgsql) | Copyright (c) 2002-2025, Npgsql | PostgreSQL |
 | [Bouncy Castle](https://www.bouncycastle.org) | Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. | MIT |
 | [React](https://react.dev) | Copyright (c) Meta Platforms, Inc. and affiliates | MIT |
 | [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Copyright 2014-2024 SourceGear, LLC | Apache 2.0 |
@@ -31,6 +33,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## PostgreSQL license
+
+Copyright (c) 2002-2025, Npgsql
+
+Permission to use, copy, modify, and distribute this software and its documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL NPGSQL BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING LOST PROFITS,
+ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN IF Npgsql HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+NPGSQL SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
+OR MODIFICATIONS.
 
 ## Apache License 2.0
 

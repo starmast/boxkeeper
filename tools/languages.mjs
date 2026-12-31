@@ -147,8 +147,10 @@ function collect() {
   const isAside = (line) => /\/\/ not a text|GameObject\(|NewScreen\(/.test(line)
   for (const file of [...files('addon/core', '.csx'), ...files('addon/games', '.csx'), ...files('addon/modules', '.csx')])
     inCode(file, (s, line) => !isAside(line) && !/\bLog\.|Exception\(|\[\w+\(/.test(line))
+  // Where the panel talks to its database, only what is marked as a text is one. The rest is for the database, or for whoever starts the panel.
+  const isStorage = (file) => /[\\/]Storage[\\/]/.test(file)
   for (const file of files('panel/src/Boxkeeper.Panel', '.cs'))
-    inCode(file, (s, line) => !isAside(line) && (s.isFilled || /new\("panel\.\w+", "/.test(line)) && !/\blogger\.|Console\.(Error\.)?WriteLine|\bsay\(|InvalidOperationException\(|SELECT |DELETE |UPDATE |ALTER TABLE |CREATE INDEX |json_extract|AND \(|"Bearer/.test(line))
+    inCode(file, (s, line) => !isAside(line) && (!isStorage(file) || /\bText Text =>/.test(line)) && (s.isFilled || /new\("panel\.\w+", "/.test(line)) && !/\blogger\.|Console\.(Error\.)?WriteLine|\bsay\(|InvalidOperationException\(|SELECT |DELETE |UPDATE |ALTER TABLE |CREATE INDEX |json_extract|AND \(|"Bearer/.test(line))
 
   // The modules that come with Boxkeeper.
   for (const file of files('addon/modules', 'module.json')) {

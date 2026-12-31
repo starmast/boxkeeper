@@ -1,6 +1,7 @@
 using System.Diagnostics;
+using System.Text.Json;
+using Boxkeeper.Panel.Protocol;
 using FakeServer;
-using Microsoft.Data.Sqlite;
 using Xunit.Abstractions;
 using static Boxkeeper.Panel.Tests.PanelFixture;
 
@@ -25,33 +26,24 @@ public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 	private static string Name(int i) => $"Player number {i}";
 
 	/// <summary>Writes a year of history straight into the panel's database.</summary>
-	private void FillDatabase()
+	private void FillDatabase() => TestDatabase.In(_panel.Address, db =>
 	{
-		using var db = new SqliteConnection($"Data Source={Path.Combine(_panel.Folder, "panel", "boxkeeper.db")};Pooling=False");
-		db.Open();
-		void Run(string sql)
+		var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+		var moe = new Actor("user", Mod, "Moe");
+		db.Insert("[activity] (server, at, type, json)", Enumerable.Range(1, Log).Select(i =>
 		{
-			using var command = db.CreateCommand();
-			command.CommandText = sql;
-			command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-			command.ExecuteNonQuery();
-		}
-		string Numbers(int count) => $"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {count})";
-		Run("BEGIN");
-		Run($$"""
-			INSERT INTO activity (server, at, type, json) {{Numbers(Log)}}, e AS (
-				SELECT i, $now - ({{Log}} - i) * 60 AS at, CAST({{FirstId}} + i % {{Known}} AS TEXT) AS id, 'Player number ' || (i % {{Known}}) AS name,
-					CASE WHEN i % 5 > 0 THEN 'log.chat' WHEN i % 50 = 0 THEN 'kick' WHEN i % 10 = 0 THEN 'player.leave' ELSE 'player.join' END AS type FROM n)
-			SELECT 's001', at, type, json_object('seq', i, 'at', at, 'type', type, 'steamId', id, 'name', name, 'message', name || ': does anyone want to build a bridge with me? ' || i,
-				'actor', json_object('kind', 'user', 'steamId', '{{Mod}}', 'name', 'Moe')) FROM e
-			""");
-		Run($"INSERT OR IGNORE INTO players {Numbers(Known)} SELECT 's001', CAST({FirstId} + i AS TEXT), 'Player number ' || i, $now - 9000000, $now - i * 100, i * 50, i % 90, NULL FROM n");
-		Run($"""
-			INSERT INTO visits (server, steamId, name, joinedAt, leftAt, ending, owner, computer, saved, sharedComputer, sharedSaved) {Numbers(Visits)}
-			SELECT 's001', CAST({FirstId} + i % {Known} AS TEXT), 'Player number ' || (i % {Known}), $now - i * 300, $now - i * 300 + 3000, NULL, NULL, printf('%032x', i % {Known}), printf('%032x', i % 9000), NULL, NULL FROM n
-			""");
-		Run("COMMIT");
-	}
+			var type = i % 5 > 0 ? "log.chat" : i % 50 == 0 ? "kick" : i % 10 == 0 ? "player.leave" : "player.join";
+			var e = new AddonEvent(i, now - (Log - i) * 60, type, moe, Id(i % Known), Name(i % Known), null, null, null, null, null, $"{Name(i % Known)}: does anyone want to build a bridge with me? {i}");
+			return new object?[] { "s001", e.At, type, JsonSerializer.Serialize(e, ProtocolJson.Options) };
+		}));
+		var there = db.Rows("SELECT steamId FROM [players] WHERE server = 's001'", r => r.Text(0)).ToHashSet();
+		db.Insert("[players] (server, steamId, name, firstSeen, lastSeen, seconds, visits, joinedAt)",
+			Enumerable.Range(1, Known).Where(i => !there.Contains(Id(i))).Select(i => new object?[] { "s001", Id(i), Name(i), now - 9_000_000, now - i * 100, i * 50, i % 90, null }));
+		db.Insert("[visits] (server, steamId, name, joinedAt, leftAt, computer, saved)", Enumerable.Range(1, Visits)
+			.Select(i => new object?[] { "s001", Id(i % Known), Name(i % Known), now - i * 300, now - i * 300 + 3000, (i % Known).ToString("x32"), (i % 9000).ToString("x32") }));
+		db.Dialect.Count(db); // As it is once the panel has run for a while.
+		return true;
+	});
 
 	[Fact]
 	public async Task Every_page_stays_quick_on_a_busy_server()

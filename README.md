@@ -45,6 +45,7 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 
 - [Installing](docs/install.md): Windows, Linux, Docker, HTTPS, updating, and a forgotten password
 - [Rented servers](docs/rented-servers.md): connecting to a game host
+- [Using your own database](docs/database.md): PostgreSQL, MySQL or MariaDB in place of the panel's own file
 - [Commands, ranks and settings](docs/commands.md)
 - [Several servers](docs/several-servers.md): groups, shared staff and shared bans
 - [Protecting a Sandbox server](docs/sandbox.md): props, blocking, limits and lag

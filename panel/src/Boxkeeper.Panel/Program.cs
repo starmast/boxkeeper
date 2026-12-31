@@ -3,7 +3,6 @@ using System.Reflection;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.FileProviders;
 using Boxkeeper.Panel;
 using Boxkeeper.Panel.Api;
@@ -66,7 +65,27 @@ if (!Launcher.IsChild && versions.Newest() is not null) return await launcher.Ru
 var keys = builder.Services.AddDataProtection().SetApplicationName("Boxkeeper").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(data, "keys")));
 if (OperatingSystem.IsWindows()) keys.ProtectKeysWithDpapi();
 
-builder.Services.AddSingleton(new Database(Path.Combine(data, "boxkeeper.db")));
+// Only from the panel's own options, because "Database" is a name that other programs use too.
+var stopping = new CancellationTokenSource(); // Never disposed, because the launcher can ask at any time.
+if (Launcher.IsChild) Launcher.WhenAskedToStop(stopping.Cancel);
+var options = new ConfigurationBuilder().AddEnvironmentVariables("BOXKEEPER_").AddCommandLine(args).Build();
+Database database;
+var isExposed = false;
+try
+{
+	var chosen = DatabaseAddress.Chosen(options, data);
+	isExposed = chosen is { IsExposed: true };
+	database = new DatabaseOpening(data, Console.WriteLine, stopping.Token).Open(chosen, DatabaseAddress.Source(options));
+}
+catch (DatabaseRefusedException e)
+{
+	Console.Error.WriteLine($"Boxkeeper didn't start. {e.Message}");
+
+	// A new version of the panel that never had a chance to work isn't a broken one, so the launcher should try it again.
+	return e.IsAway && Launcher.IsChild && !versions.IsConfirmed ? Launcher.Again : 1;
+}
+catch (OperationCanceledException) { return 0; }
+builder.Services.AddSingleton(database);
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<Patience>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -131,7 +150,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 
 var app = builder.Build();
-var database = app.Services.GetRequiredService<Database>();
+database.Logger = app.Services.GetRequiredService<ILogger<Database>>();
+if (isExposed) app.Logger.LogWarning("The database is on another network, and the panel doesn't check that it is the right one at the other end. Add ?sslmode=verify-full to its address.");
 if (builder.Configuration.GetValue("ResetPassword", false))
 {
 	database.SetSetting(Settings.Password, null);
@@ -191,12 +211,12 @@ app.Lifetime.ApplicationStarted.Register(() =>
 	if (builder.Configuration.GetValue("OpenBrowser", isLocal && Environment.UserInteractive)) OpenBrowser(address);
 });
 
-if (Launcher.IsChild) Launcher.WhenAskedToStop(app.Lifetime.StopApplication);
+using var whenStopping = stopping.Token.Register(app.Lifetime.StopApplication);
 var restarting = app.Services.GetRequiredService<Restarting>();
-await app.RunAsync();
+try { await app.RunAsync(); }
+finally { database.Release(); }
 if (!restarting.IsWanted) return 0;
 if (Launcher.IsChild) return Launcher.Again;
-SqliteConnection.ClearAllPools(); // They keep the database open.
 return await launcher.RunAsync(isRestart: true);
 
 static void OpenBrowser(string address)

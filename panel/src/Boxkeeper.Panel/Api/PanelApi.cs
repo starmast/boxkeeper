@@ -53,7 +53,7 @@ public static class PanelApi
 		app.MapGet("/api/live", (CurrentUser user, Following following, HttpContext context) =>
 			TypedResults.ServerSentEvents(Parts(null, user, following, context.RequestAborted))).NeedsAccess();
 
-		app.MapGet("/api/panel", (Owners owners, SteamAccounts accounts, Database database, Appeals appeals, AppealAddress address) => new { owners = owners.All, language = database.Language, appeals = new { appeals.Rules.IsOn, appeals.Rules.RetryDays, address = address.Text }, accounts = new { accounts.IsOn, accounts.NewDays }, version = typeof(PanelApi).Assembly.GetName().Version?.ToString(3) }).NeedsPanelOwner();
+		app.MapGet("/api/panel", (Owners owners, SteamAccounts accounts, Database database, Appeals appeals, AppealAddress address) => new { owners = owners.All, language = database.Language, appeals = new { appeals.Rules.IsOn, appeals.Rules.RetryDays, address = address.Text }, accounts = new { accounts.IsOn, accounts.NewDays }, database = new { database.Product, place = database.IsFile ? null : database.Place }, version = typeof(PanelApi).Assembly.GetName().Version?.ToString(3) }).NeedsPanelOwner();
 		app.MapGet("/api/panel/activity", (Database database, long? before) => database.FindActivity(new ActivityFilter(Database.PanelItself, Before: before ?? long.MaxValue))).NeedsPanelOwner();
 		app.MapPost("/api/panel/accounts", (AccountsRequest request, SteamAccounts accounts, CurrentUser user, Database database) =>
 		{
@@ -262,10 +262,10 @@ public static class PanelApi
 		if (request.Current is null || request.Current.Length > Passwords.MaxLength || !Passwords.Matches(request.Current, database.GetSetting(Settings.Password)!))
 			return Results.BadRequest(new Problem($"The current password isn't right."));
 
-		var isRecovery = user.IsRecovery;
+		var (isRecovery, name, actor) = (user.IsRecovery, user.Name, user.Actor); // With the new password, they aren't signed in any more.
 		var stored = Passwords.Hash(request.Password!);
-		database.AddPanelActivity(Database.PanelItself, "panel.password", user.Actor, $"{user.Name} changed the recovery password.");
 		database.SetSetting(Settings.Password, stored);
+		database.AddPanelActivity(Database.PanelItself, "panel.password", actor, $"{name} changed the recovery password.");
 
 		// The change signs out every recovery session, but the person who made it can stay.
 		if (isRecovery) await CurrentUser.SignInRecoveryAsync(context, database);

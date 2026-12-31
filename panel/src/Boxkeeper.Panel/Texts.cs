@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Boxkeeper.Panel.Connections;
+using Boxkeeper.Panel.Storage;
 
 namespace Boxkeeper.Panel;
 
@@ -120,7 +121,12 @@ public static class Texts
 	}
 
 	/// <summary>What went wrong, for people. Only the panel's own sentences have translations.</summary>
-	public static Text Said(this Exception e) => e is ProblemException problem ? problem.Text : Text.Raw(e.Message);
+	public static Text Said(this Exception e) => e switch
+	{
+		ProblemException problem => problem.Text,
+		DatabaseException => DatabaseException.Text,
+		_ => Text.Raw(e.Message),
+	};
 
 	/// <summary>Answers each request in the language it asks for. The panel's pages send the one that was chosen there.</summary>
 	public static void UseLanguages(this WebApplication app) => app.Use((context, next) =>

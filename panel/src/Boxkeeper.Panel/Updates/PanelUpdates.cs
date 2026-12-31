@@ -114,7 +114,7 @@ public sealed class PanelUpdates(
 
 	/// <summary>What can go wrong with a download, in words that make sense to the owner. Anything else is a mistake in the panel.</summary>
 	public static bool IsUsual(Exception e, CancellationToken cancel) =>
-		e is ProblemException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException || (e is OperationCanceledException && !cancel.IsCancellationRequested);
+		e is ProblemException or DatabaseException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException || (e is OperationCanceledException && !cancel.IsCancellationRequested);
 
 	/// <summary>Downloads the newest version and restarts as that one, without anyone waiting for it. Returns why it can't start, or null.</summary>
 	public Text? Begin(Actor? by)
@@ -123,7 +123,6 @@ public sealed class PanelUpdates(
 		if (BusyServer() is { } problem) return problem;
 		if (Interlocked.Exchange(ref _isBusy, 1) == 1) return $"The panel is already updating.";
 		Busy = $"Looking for the newest version";
-		database.SetSetting(Settings.UpdateProblem, null);
 		_ = Task.Run(() => InstallAsync(by, _closing.Token));
 		return null;
 	}
@@ -135,6 +134,7 @@ public sealed class PanelUpdates(
 	{
 		try
 		{
+			database.SetSetting(Settings.UpdateProblem, null);
 			var release = await LookAsync(cancel);
 			if (release.Version <= Versions.Own) throw new ProblemException($"This is already the newest version.");
 			using (var client = Client()) await versions.DownloadAsync(client, source.Download(release), release, percent => Busy = $"Downloading, {percent}%", cancel);
@@ -146,15 +146,22 @@ public sealed class PanelUpdates(
 			await Task.WhenAll(affected.Select(s => s.Control.TellPlayersAsync($"The server is restarting for an update. Come back in a minute.", cancel)));
 			database.SetSetting(Settings.UpdatePending, JsonSerializer.Serialize(new Pending(Versions.Own.ToString(), release.Version.ToString(), by), ProtocolJson.Options));
 			servers.StartNextTime(affected);
-			database.CopyTo(versions.DatabaseCopy);
+
+			// If the new version doesn't start, this one gets its data back as it was. In a database server it goes on with what is there, because new versions only add to it.
+			if (database.IsFile) database.CopyTo(versions.DatabaseCopy);
+			else File.Delete(versions.DatabaseCopy); // From before the data moved there.
 			logger.LogInformation("Restarting as version {Version}.", release.Version);
 			restarting.Now(); // It stays busy until then.
 		}
 		catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested)
 		{
 			if (!IsUsual(e, cancel)) logger.LogError(e, "The update went wrong.");
-			database.SetSetting(Settings.UpdatePending, null);
-			Fail(e is OperationCanceledException ? $"The download took too long." : e.Said());
+			try
+			{
+				database.SetSetting(Settings.UpdatePending, null);
+				Fail(e is OperationCanceledException ? $"The download took too long." : e.Said());
+			}
+			catch (DatabaseException) { }
 			Busy = null;
 			_isBusy = 0;
 		}

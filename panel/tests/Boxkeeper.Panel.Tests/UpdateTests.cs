@@ -87,9 +87,10 @@ public sealed class UpdateTests : IDisposable
 		Assert.Equal("99.1.0", new Versions(Data).Newest()?.Version.ToString());
 		Assert.Equal("s001", Database.GetSetting("servers.next-start"));
 
-		// The copy knows about the restart too, so that going back to it brings the servers back.
-		var copy = new Database(Path.Combine(Data, "before-update.db"));
-		Assert.Equal("s001", copy.GetSetting("servers.next-start"));
+		// The copy knows about the restart too, so that going back to it brings the servers back. In a database server, the older version goes on with what is there.
+		var copy = Path.Combine(Data, "before-update.db");
+		if (TestDatabase.IsFile) Assert.Equal("s001", TestDatabase.Open(copy).GetSetting("servers.next-start"));
+		else Assert.False(File.Exists(copy));
 
 		var log = await browser.GetFromJsonAsync<JsonElement>(One + "/activity?search=told+everyone");
 		Assert.Contains("restarting for an update", log[0].GetProperty("message").GetString(), StringComparison.Ordinal);
@@ -102,7 +103,7 @@ public sealed class UpdateTests : IDisposable
 		Assert.Contains("99.1.0 didn't start", (await StateAsync(same)).GetProperty("problem").GetString(), StringComparison.Ordinal);
 		var server = again.Services.GetRequiredService<ServerList>().All[0];
 		await Eventually(() => server.Game.Power!.IsRunning && server.Game.Status == ServerStatus.Online);
-		await Eventually(() => Database.GetSetting("servers.next-start") is null);
+		await Eventually(() => again.Services.GetRequiredService<Database>().GetSetting("servers.next-start") is null);
 		await server.Control.StopAsync(null);
 	}
 
@@ -190,7 +191,7 @@ public sealed class UpdateTests : IDisposable
 		Database.SetSetting("update.pending", JsonSerializer.Serialize(new { from = "0.0.1", to = Versions.Own.ToString(), by = new Actor("user", Owner, "Olive") }, ProtocolJson.Options));
 		await using var again = await _panel.RestartAsync();
 		again.CreateClient().Dispose();
-		Assert.Contains(Database.FindActivity(new ActivityFilter(Database.PanelItself)), a => a.Message == $"Olive updated Boxkeeper from 0.0.1 to {Versions.Own}.");
+		Assert.Contains(again.Services.GetRequiredService<Database>().FindActivity(new ActivityFilter(Database.PanelItself)), a => a.Message == $"Olive updated Boxkeeper from 0.0.1 to {Versions.Own}.");
 	}
 
 	[Theory]

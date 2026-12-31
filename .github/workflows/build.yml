@@ -38,5 +38,15 @@ jobs:
       - run: sha256sum -c SHA256SUMS
       - if: runner.os == 'Windows'
         run: 7z x boxkeeper-*-windows.zip && bash tools/smoke.sh boxkeeper/Boxkeeper.exe && bash tools/try-update.sh boxkeeper/Boxkeeper.exe boxkeeper-*-windows.zip
+      # Windows doesn't rename a file that something still has open, so moving the data is tried there. PostgreSQL is part of GitHub's Windows, but
+      # switched off. Its password is in their public list of what is installed.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $database = (Get-Service postgresql*).Name
+          Set-Service $database -StartupType Manual
+          Start-Service $database
+      - if: runner.os == 'Windows'
+        run: bash tools/try-database.sh boxkeeper/Boxkeeper.exe postgres://postgres:root@127.0.0.1/postgres
       - if: runner.os == 'Linux'
         run: tar xzf boxkeeper-*-linux.tar.gz && bash tools/smoke.sh boxkeeper/boxkeeper && bash tools/try-update.sh boxkeeper/boxkeeper boxkeeper-*-linux.tar.gz
