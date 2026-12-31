@@ -131,7 +131,8 @@ public sealed class UpdateTests : IDisposable
 		Assert.False(_panel.Restarted);
 		Assert.Null(Database.GetSetting("update.pending"));
 
-		// Trying again works, once the right one is there.
+		// Trying again works, once the right one is there. The panel says what went wrong a moment before it is ready for that.
+		await Eventually(() => StateAsync(browser).Result.GetProperty("busy").ValueKind == JsonValueKind.Null);
 		Publish("99.1.0");
 		(await browser.PostAsync("/api/panel/update", null)).EnsureSuccessStatusCode();
 		await Eventually(() => _panel.Restarted);

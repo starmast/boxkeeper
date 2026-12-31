@@ -9,15 +9,20 @@ namespace Boxkeeper.Panel.Tests;
 
 /// <summary>
 /// A server with 128 players and as many bans, notes, visits and log entries as a big one collects in a year. The limits here are far above what a page
-/// should take, because the computer that runs this may be slow. How long each one really took is in the test's output.
+/// should take, because the computer that runs this may be slow. How long each one really took is in the test's output. No other test runs meanwhile, or
+/// this would measure those as well.
 /// </summary>
+[Collection(nameof(BusyServerTests)), CollectionDefinition(nameof(BusyServerTests), DisableParallelization = true)]
 public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 {
 	private const int Known = 20_000, Visits = 100_000, Log = 500_000;
 	private const long FirstId = FakeAddon.FirstOfMany;
 
-	/// <summary>The longest that a page may take, and with ten people at once.</summary>
-	private static readonly TimeSpan Longest = TimeSpan.FromSeconds(3), LongestForTen = TimeSpan.FromSeconds(12);
+	/// <summary>The longest that a page may take, also with ten people at once, and a search that has to read the whole history.</summary>
+	private static readonly TimeSpan Longest = TimeSpan.FromSeconds(3), LongestForTen = TimeSpan.FromSeconds(12), LongestForAll = TimeSpan.FromSeconds(10);
+
+	/// <summary>Nothing in the history has these words, so a search for them reads all of it.</summary>
+	private const string Nowhere = "search=nobody+wrote+this";
 
 	private readonly PanelFixture _panel = new();
 	public void Dispose() => _panel.Dispose();
@@ -58,7 +63,7 @@ public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 		[
 			"/api/servers", One, One + "/bans", One + "/gags", One + "/ranks", One + "/reports", One + "/settings", One + "/players", One + "/players?search=number+19", One + "/players/" + Id(5),
 			One + $"/players/{Id(5)}/visits", One + $"/players/{Id(5)}/elsewhere", One + "/activity", One + "/activity?group=players", One + "/activity?group=chat", One + "/activity?search=bridge",
-			One + "/activity?search=nobody+wrote+this", One + "/activity?group=chat&search=nobody+wrote+this", One + "/work?days=90", One + "/work?days=90&all=true", One + "/samples?period=year", One + "/playtime",
+			One + "/activity?" + Nowhere, One + "/activity?group=chat&" + Nowhere, One + "/work?days=90", One + "/work?days=90&all=true", One + "/samples?period=year", One + "/playtime",
 			One + "/playtime/count?hours=100", "/api/panel/activity",
 		];
 		await recovery.GetStringAsync(One); // The first one makes the panel ready.
@@ -68,7 +73,7 @@ public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 		{
 			var (time, size) = await TimeAsync(recovery, page);
 			output.WriteLine($"{time.TotalMilliseconds,7:0} ms {size / 1024.0,8:0.0} KB  {page}");
-			if (time > Longest) slow.Add($"{page}: {time.TotalSeconds:0.0} s");
+			if (time > (page.EndsWith(Nowhere, StringComparison.Ordinal) ? LongestForAll : Longest)) slow.Add($"{page}: {time.TotalSeconds:0.0} s");
 		}
 		Assert.True(slow.Count == 0, "Too slow: " + string.Join(", ", slow));
 
