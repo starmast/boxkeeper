@@ -183,7 +183,7 @@ public sealed class BoxkeeperLimits
 	/// <summary>How many things of a kind someone has. Sandbox counts its own kinds.</summary>
 	int Count( Connection player, string kind )
 	{
-		if ( kind == "props" ) return _props.Of( player.SteamId.ToString() ).Count;
+		if ( kind == "props" ) return _props.CountOf( player.SteamId.ToString() );
 		var data = PlayerData.For( player );
 		if ( !data.IsValid() || !data.SpawnCounts.ContainsKey( "#limit." + kind ) ) return 0;
 		return data.SpawnCounts["#limit." + kind];

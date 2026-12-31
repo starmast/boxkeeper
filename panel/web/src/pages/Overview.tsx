@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { post, remove, type Activity, type Waiting } from '../api'
 import { Charts } from '../charts'
 import { useCommands, useServer } from '../commands'
+import { DebugLogs } from '../debug'
 import { useAct, useFrame } from '../frame'
 import { actorName, ago, fullDate, lasting } from '../format'
 import { useData } from '../live'
@@ -35,7 +36,7 @@ export function Overview() {
 }
 
 function ServerCard() {
-  const { server, path, can } = useServer()
+  const { server, path, can, session } = useServer()
   const { open } = useFrame()
   const { busy, act } = useAct()
   const now = useNow()
@@ -67,6 +68,7 @@ function ServerCard() {
         <p><span className={`status ${server.status}`}>{server.status === 'offline' && !server.canPower ? t('Not answering') : statusText[server.status]}</span> {facts.join(' · ')}</p>
         {server.busy && <p role="status">{server.busy}…</p>}
         {server.problem && <p className="error">{server.problem}</p>}
+        {server.problem && session.panelOwner && <DebugLogs server={server.id} />}
         {server.needsRestart && !server.busy && <p>{t('Some settings changed. They start working after a restart.')}</p>}
         {server.newVersion && !server.busy && <p>{t("There is a new version of the game server. Until it is installed, players with the newest game can't join.")}{server.autoUpdate && <> {t('The panel installs it when nobody is playing.')}</>}</p>}
         {server.addonIsOld && !server.busy && can('panel.server') && <p>{t('The Boxkeeper addon on this server is older than the panel. {0}.', <a href={`#/${server.id}/settings`}>{t('Update it in the settings')}</a>)}</p>}

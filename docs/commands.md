@@ -64,6 +64,7 @@ still give you away:
 | `!set name value` | Changes a [setting](#settings) |
 | `!jailplace`, `!jailplace off` | Players are jailed where you stand now, on this map. With `off`, or without such a place, they are jailed wherever they are |
 | `!reloadmodules` | Loads the [modules](modules.md) again, after someone changed their files |
+| `!debug` | Writes a file for a [bug report](install.md#debug-logs) into the server's folder, without names or chat |
 | `!menu`, `!boxkeeper`, `!help text?` | Opens the menu, or lists commands |
 
 Staff don't see reports about themselves and can't handle them. Only an Owner can. **A Discord channel that gets reports shows them to
@@ -188,7 +189,8 @@ So that staff can look back at what happened, Boxkeeper writes down what players
 
 - **Who can read it:** ranks with `boxkeeper.log`, which are Admin and higher at first. In the browser under **Activity**, where you choose what
   to see, or from a player's page. In the game, on the menu's page "Chat and kills". It never goes to Discord.
-- **How long:** 30 days, or whatever `logdays` says. Then both the server and the panel delete it.
+- **How long:** 30 days, or whatever `logdays` says. Then both the server and the panel delete it. The daily copies of the panel's data can have it
+  for about a week more.
 - **Backups** don't contain it. A copy of the panel's whole data does, such as the one from [before an update](install.md#going-back).
 - **It can be some seconds late.** To keep the server fast, it is written every 10 seconds, and repeats are counted: `Alex spawned Wooden Crate × 8`. If
   the server crashes, the last seconds are lost.

@@ -3,12 +3,17 @@ namespace Boxkeeper.Panel.Connections;
 /// <summary>A server's folder on this computer.</summary>
 public sealed class LocalFiles(string root) : IServerFiles
 {
-	public async Task<byte[]?> ReadAsync(string path, CancellationToken cancel)
+	public Task<byte[]?> ReadAsync(string path, CancellationToken cancel) => ReadAsync(path, null, cancel);
+
+	public Task<byte[]?> ReadEndAsync(string path, int most, CancellationToken cancel) => ReadAsync(path, most, cancel);
+
+	private async Task<byte[]?> ReadAsync(string path, int? most, CancellationToken cancel)
 	{
 		try
 		{
 			// Share everything. Opening a file normally would make the addon's own writes fail.
 			await using var file = new FileStream(Full(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			if (most is { } end && file.Length > end) file.Seek(-end, SeekOrigin.End);
 			using var memory = new MemoryStream();
 			await file.CopyToAsync(memory, cancel);
 			return memory.ToArray();
@@ -24,7 +29,7 @@ public sealed class LocalFiles(string root) : IServerFiles
 		var found = new List<ServerFile>();
 		try
 		{
-			var full = new DirectoryInfo(Full(folder));
+			var full = new DirectoryInfo(folder == "" ? root : Full(folder));
 			if (full.Exists)
 				foreach (var entry in full.EnumerateFileSystemInfos())
 				{

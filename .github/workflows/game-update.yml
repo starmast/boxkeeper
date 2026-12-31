@@ -1,0 +1,63 @@
+# s&box changes often, and a change can break the addon. This looks for a new version of the game server a few times a day, installs one that it hasn't
+# seen yet, and runs the addon's self test on it. GitHub sends an e-mail when that fails. It also runs when the addon changes, or when someone starts it.
+name: Addon on a real server
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  push:
+    branches: [main]
+    paths: ["addon/**", "protocol/**", "tools/test-addon.sh"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: real-server
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.steam.outputs.build }}
+      wanted: ${{ steps.steam.outputs.build != '' && (steps.tested.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch') }}
+    steps:
+      # A private project only has a limited time on GitHub's computers, so there it waits until someone needs it.
+      - id: project
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: echo "sleeps=$([ "$GITHUB_EVENT_NAME" = schedule ] && gh api "repos/$GITHUB_REPOSITORY" --jq .private || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.project.outputs.sleeps != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - if: steps.project.outputs.sleeps != 'true'
+        id: steam
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q lib32gcc-s1
+          echo "build=$(bash tools/steam-server.sh newest)" >> "$GITHUB_OUTPUT"
+      # A small file that says that this addon was tested with this version.
+      - if: steps.project.outputs.sleeps != 'true'
+        id: tested
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ steps.steam.outputs.build }}-${{ hashFiles('addon/**', 'protocol/**', 'tools/test-addon.sh') }}
+
+  test:
+    needs: look
+    if: needs.look.outputs.wanted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q lib32gcc-s1 libfontconfig1 && df -h /
+      - run: bash tools/steam-server.sh install "$RUNNER_TEMP/server"
+      - id: test
+        run: bash tools/test-addon.sh "$RUNNER_TEMP/server"
+      # Also after a failed test, or the same e-mail would come four times a day. A failed download is tried again the next time.
+      - if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        run: echo "${{ steps.test.outcome }}" > tested
+      - if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ needs.look.outputs.build }}-${{ hashFiles('addon/**', 'protocol/**', 'tools/test-addon.sh') }}

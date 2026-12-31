@@ -5,6 +5,20 @@ public sealed class BoxkeeperProps
 	readonly BoxkeeperServer _server;
 	readonly Dictionary<string, long> _told = new();
 
+	/// <summary>The look around that is going on: what it goes through, how far it got, and what it found so far. Null when there is none.</summary>
+	List<Ownable> _todo;
+	int _done;
+	Dictionary<string, List<BoxkeeperMade>> _found;
+
+	/// <summary>What was claimed since that look began, so that it isn't in there.</summary>
+	readonly List<BoxkeeperMade> _fresh = new();
+
+	/// <summary>
+	/// Who made what, as the last look around found it, and what was claimed since. Things may be gone by now. Null before the first one. It is there because
+	/// going through everything for each thing that someone spawns takes too long.
+	/// </summary>
+	public Dictionary<string, List<BoxkeeperMade>> Made { get; private set; }
+
 	public BoxkeeperProps( BoxkeeperModule module )
 	{
 		_module = module;
@@ -18,8 +32,8 @@ public sealed class BoxkeeperProps
 		Add( "props.freezeall", "boxkeeper.props", "", "Stop everything that players spawned from moving.", FreezeAll, "freezeall" );
 		Add( "props.cleanall", "boxkeeper.props.all", "", "Remove everything that players spawned.", CleanAll, "cleanall" );
 		Add( "props.top", "boxkeeper.props", "", "Show who has spawned the most.", Top, "props" );
-		_server.Commands.ShowInMenu( "props.clean", "Remove props", "cleaning_services", id => Of( id ).Count > 0 );
-		_server.Commands.ShowInMenu( "props.freeze", "Freeze props", "ac_unit", id => Of( id ).Count > 0 );
+		_server.Commands.ShowInMenu( "props.clean", "Remove props", "cleaning_services", id => CountOf( id ) > 0 );
+		_server.Commands.ShowInMenu( "props.freeze", "Freeze props", "ac_unit", id => CountOf( id ) > 0 );
 		_module.Page( "props", "Props", "category", "boxkeeper.props", Page );
 	}
 
@@ -30,18 +44,65 @@ public sealed class BoxkeeperProps
 
 	/// <summary>
 	/// Everything players spawned, without players themselves and what they carry. Sandbox forgets whose something is when they leave, so this marks each
-	/// thing with its maker while they are here.
+	/// thing with its maker while they are here. This goes through everything, so it is for commands and pages, not for what happens all the time.
 	/// </summary>
 	public List<BoxkeeperMade> Spawned()
 	{
 		var all = new List<BoxkeeperMade>();
 		foreach ( var owned in Game.ActiveScene.GetComponentsInChildren<Ownable>( true ).ToList() )
 		{
-			if ( !owned.GameObject.IsRoot || OwnableExtensions.FindPlayer( owned.GameObject ).IsValid() ) continue;
-			var made = Mark( owned.GameObject, owned.Owner );
+			var made = Look( owned );
 			if ( made != null ) all.Add( made );
 		}
 		return all;
+	}
+
+	/// <summary>Who made one thing, or null when that isn't known, or when it is a player or something they carry.</summary>
+	static BoxkeeperMade Look( Ownable owned ) =>
+		!owned.GameObject.IsRoot || OwnableExtensions.FindPlayer( owned.GameObject ).IsValid() ? null : Mark( owned.GameObject, owned.Owner );
+
+	/// <summary>
+	/// Goes on with the look around, or begins a new one. Returns whether it came to the end, so that <see cref="Made"/> is new.
+	/// </summary>
+	/// <param name="most">How many things to look at now. All at once would take half a tick when players built a lot.</param>
+	public bool LookOn( int most )
+	{
+		if ( _todo == null )
+		{
+			_todo = Game.ActiveScene.GetComponentsInChildren<Ownable>( true ).ToList();
+			_done = 0;
+			_found = new Dictionary<string, List<BoxkeeperMade>>();
+			_fresh.Clear();
+		}
+		var end = most < _todo.Count - _done ? _done + most : _todo.Count;
+		while ( _done < end )
+		{
+			var owned = _todo[_done++]; // Counted first, so that one thing that goes wrong doesn't hold up the others.
+			var made = owned.IsValid() ? Look( owned ) : null;
+			if ( made == null ) continue;
+			made.Remember();
+			if ( !_found.TryGetValue( made.SteamId, out var list ) ) _found[made.SteamId] = list = new List<BoxkeeperMade>();
+			list.Add( made );
+		}
+		if ( _done < _todo.Count ) return false;
+		foreach ( var made in _fresh.Where( m => m.IsValid() ) ) AddOnce( _found, made );
+		Made = _found;
+		_todo = null;
+		_found = null;
+		return true;
+	}
+
+	static void AddOnce( Dictionary<string, List<BoxkeeperMade>> all, BoxkeeperMade made )
+	{
+		if ( !all.TryGetValue( made.SteamId, out var list ) ) all[made.SteamId] = list = new List<BoxkeeperMade>();
+		if ( !list.Contains( made ) ) list.Add( made );
+	}
+
+	/// <summary>How many things someone has. What they made in a way that Sandbox didn't tell us about counts from the next look, about a second later.</summary>
+	public int CountOf( string steamId )
+	{
+		if ( Made == null ) LookOn( int.MaxValue );
+		return Made.TryGetValue( steamId, out var list ) ? list.Count( m => m.IsValid() ) : 0;
 	}
 
 	/// <summary>Writes on a thing who made it. Returns what is written there, or null if nobody is known.</summary>
@@ -59,10 +120,16 @@ public sealed class BoxkeeperProps
 		return made;
 	}
 
-	/// <summary>Writes it on new things right away, so that nobody can take them before the next look around.</summary>
-	public static void Claim( Connection maker, List<GameObject> things )
+	/// <summary>Writes it on new things right away, so that nobody can take them before the next look around, and so that they count.</summary>
+	public void Claim( Connection maker, List<GameObject> things )
 	{
-		foreach ( var thing in things.Where( t => t.IsValid() && t.IsRoot && t.GetComponent<Ownable>().IsValid() ).ToList() ) Mark( thing, maker );
+		foreach ( var thing in things.Where( t => t.IsValid() && t.IsRoot && t.GetComponent<Ownable>().IsValid() ).ToList() )
+		{
+			var made = Mark( thing, maker );
+			if ( made == null ) continue;
+			if ( Made != null ) AddOnce( Made, made );
+			if ( _todo != null ) _fresh.Add( made );
+		}
 	}
 
 	/// <summary>What is known about the maker of the thing that this is a part of, or null.</summary>
@@ -72,6 +139,7 @@ public sealed class BoxkeeperProps
 		return made.IsValid() ? made : null;
 	}
 
+	/// <summary>Everything that someone has right now.</summary>
 	public List<BoxkeeperMade> Of( string steamId ) => Spawned().Where( m => m.SteamId == steamId ).ToList();
 
 	static List<Rigidbody> Bodies( BoxkeeperMade thing ) => thing.GameObject.GetComponentsInChildren<Rigidbody>( true ).ToList();
@@ -186,6 +254,9 @@ public sealed class BoxkeeperProps
 		BoxkeeperNotice.Alert( player, text );
 		return true;
 	}
+
+	/// <summary>Has to be called when someone leaves.</summary>
+	public void Forget( string steamId ) => _told.Remove( steamId );
 }
 
 public sealed class BoxkeeperPropOwner

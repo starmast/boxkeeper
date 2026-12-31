@@ -7,6 +7,9 @@ public sealed class PluginAddress(Uri? publicUrl)
 	// s&box only opens web links to names, not to numbers. On the same computer it only allows these ports.
 	private static readonly int[] LocalPorts = [80, 443, 8080, 8443];
 
+	/// <summary>The panel's name on the internet, or null.</summary>
+	public string? Host => publicUrl?.Host;
+
 	/// <summary>Such as "wss://panel.example.com/api/link", or null when servers can't reach the panel.</summary>
 	public string? Link => publicUrl switch
 	{

@@ -145,12 +145,14 @@ function collect() {
     }
   }
   const isAside = (line) => /\/\/ not a text|GameObject\(|NewScreen\(/.test(line)
+  // The debug file is always in English, like everything in the console.
   for (const file of [...files('addon/core', '.csx'), ...files('addon/games', '.csx'), ...files('addon/modules', '.csx')])
-    inCode(file, (s, line) => !isAside(line) && !/\bLog\.|Exception\(|\[\w+\(/.test(line))
+    inCode(file, (s, line) => !isAside(line) && !/debug\.server\.csx$/.test(file) && !/\bLog\.|\bBoxkeeperDebug\.|\bAttempt\( "|Exception\(|\[\w+\(/.test(line))
   // Where the panel talks to its database, only what is marked as a text is one. The rest is for the database, or for whoever starts the panel.
-  const isStorage = (file) => /[\\/]Storage[\\/]/.test(file)
+  // The details for a report are always in English.
+  const isStorage = (file) => /[\\/]Storage[\\/]|(ProblemReport|DebugLogs|Hiding|PageErrors)\.cs$/.test(file)
   for (const file of files('panel/src/Boxkeeper.Panel', '.cs'))
-    inCode(file, (s, line) => !isAside(line) && (!isStorage(file) || /\bText Text =>/.test(line)) && (s.isFilled || /new\("panel\.\w+", "/.test(line)) && !/\blogger\.|Console\.(Error\.)?WriteLine|\bsay\(|InvalidOperationException\(|SELECT |DELETE |UPDATE |ALTER TABLE |CREATE INDEX |json_extract|AND \(|"Bearer/.test(line))
+    inCode(file, (s, line) => !isAside(line) && (!isStorage(file) || /\bText Text =>/.test(line)) && (s.isFilled || /new\("panel\.\w+", "/.test(line)) && !/\blogger\.|\blog\.Write\(|Console\.(Error\.)?WriteLine|\bsay\(|InvalidOperationException\(|SELECT |DELETE |UPDATE |ALTER TABLE |CREATE INDEX |json_extract|AND \(|"Bearer/.test(line))
 
   // The modules that come with Boxkeeper.
   for (const file of files('addon/modules', 'module.json')) {

@@ -56,7 +56,7 @@ public sealed class BoxkeeperGameSettings
 		if ( value == null || Read( name ) == value ) return;
 		Applying = true;
 		try { ServerSettings.Set( name, value == "on" ? "true" : value == "off" ? "false" : value ); }
-		catch ( Exception e ) { Log.Warning( "[Boxkeeper] Sandbox's setting " + name + " couldn't be changed: " + e.Message ); }
+		catch ( Exception e ) { BoxkeeperDebug.Warn( "Sandbox's setting " + name + " couldn't be changed: " + e.Message ); }
 		Applying = false;
 	}
 

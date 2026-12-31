@@ -41,6 +41,9 @@ public interface IServerFiles
 	/// <summary>A file's contents, or null when it doesn't exist or can't be read right now.</summary>
 	Task<byte[]?> ReadAsync(string path, CancellationToken cancel);
 
+	/// <summary>The last bytes of a file that may be very long, such as a log. This way reads all of it.</summary>
+	async Task<byte[]?> ReadEndAsync(string path, int most, CancellationToken cancel) => await ReadAsync(path, cancel) is { } all ? all.Length <= most ? all : all[^most..] : null;
+
 	/// <summary>What is in a folder, sorted by name. Empty when the folder doesn't exist.</summary>
 	Task<IReadOnlyList<ServerFile>> ListAsync(string folder, CancellationToken cancel);
 

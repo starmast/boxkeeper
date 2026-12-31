@@ -253,7 +253,10 @@ public sealed partial class GameServer : IAsyncDisposable
 	public void Announce(string part) => Changed?.Invoke(part);
 
 	/// <summary>Where the addon looks for modules.</summary>
-	public async Task<string> ModulesFolderAsync(CancellationToken cancel) => await _addon.FolderAsync(cancel) + "/modules";
+	public async Task<string> ModulesFolderAsync(CancellationToken cancel) => await AddonFolderAsync(cancel) + "/modules";
+
+	/// <summary>The addon's own folder, for the gamemode that runs now.</summary>
+	public Task<string> AddonFolderAsync(CancellationToken cancel) => _addon.FolderAsync(cancel);
 
 	private long _cleanedAt;
 	private int _cleanedFor;
@@ -485,9 +488,10 @@ public sealed partial class GameServer : IAsyncDisposable
 		if (have is not null && wasRead && (snapshot is null || edition == (snapshot.Epoch, rev))) return have;
 		var read = await _addon.ReadAsync<T>($"state/{name}.msg", cancel);
 		if (read is not null) _have[name] = (snapshot?.Epoch, read.Rev);
-		else if (have is null || wasRead) return have;
+		else if (have is null || wasRead || _connection.Trouble is not null) return have;
 
-		// If the server can be reached and has no such list, what the panel remembers isn't true any more.
+		// If the server can be reached and has no such list, what the panel remembers isn't true any more. A folder that is missing says nothing: it may
+		// be on a drive that isn't there yet.
 		_uncopied[name] = read;
 		Announce(name);
 		return read;

@@ -160,6 +160,30 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 		Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsync(One + "/update", null)).StatusCode);
 	}
 
+	/// <summary>The files come from the host. Its key and address must not end up in public.</summary>
+	[Fact]
+	public async Task Debug_logs_have_the_files_of_a_rented_server()
+	{
+		var browser = await SetUpAsync();
+		Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "logs"));
+		File.WriteAllText(Path.Combine(_panel.ServerFolder, "logs", "sbox-server.log"), $"2026/12/31 21:00:57.8487\t[Console] Welcome\t\n2026/12/31 21:00:58.8487\t[Generic] Pat: my key is {FakeHost.Key}\t\nAsking {_host.Address}/api with {FakeHost.Key}\n");
+		await _host.SayAsync("21:23:24 Generic  Pat: hello there");
+		await Eventually(() => _panel.Game.Console.Since(0).Any(l => l.Text.Contains("hello there", StringComparison.Ordinal)));
+
+		using var zip = new ZipArchive(new MemoryStream(await browser.GetByteArrayAsync("/api/panel/debug")));
+		string Read(string name)
+		{
+			using var reader = new StreamReader(zip.GetEntry(name)!.Open());
+			return reader.ReadToEnd();
+		}
+		Assert.Equal("2026/12/31 21:00:57.8487\t[Console] Welcome\t\n2026/12/31 21:00:58.8487\t[Generic] [player]: (chat)\nAsking http://127.0.0.1/… with [secret]\n", Read("s001/logs/sbox-server.log"));
+		Assert.Contains("Generic  [player]: (chat)", Read("s001/console.txt"));
+		Assert.StartsWith("s001: pterodactyl, Sandbox, online", Read("s001/server.txt"));
+		Assert.DoesNotContain("Couldn't be read", Read("s001/server.txt"));
+		foreach (var entry in zip.Entries)
+			foreach (var secret in new[] { FakeHost.Key, FakeHost.Server, "Rented", "hello there" }) Assert.False(Read(entry.FullName).Contains(secret, StringComparison.Ordinal), $"{secret} is in {entry.FullName}");
+	}
+
 	[Fact]
 	public async Task The_addon_follows_the_panel_at_the_next_start()
 	{

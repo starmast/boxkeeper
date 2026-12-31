@@ -38,6 +38,16 @@ public static class Tables
 	public const string Prefix = "boxkeeper_";
 
 	/// <summary>
+	/// The edition of the tables that this version makes, and the oldest one whose panels can still work with them. Both are written into the database, so that
+	/// a panel that is too old says so, where it would otherwise lose or misread something.
+	/// <para>
+	/// Count <see cref="Edition"/> up when something is added here. Only change <see cref="OldestEdition"/> when there is no other way: nobody can go back to
+	/// a version from before that without a copy of the old data.
+	/// </para>
+	/// </summary>
+	public const int Edition = 1, OldestEdition = 1;
+
+	/// <summary>
 	/// The longest kind of event, Steam ID and so on that is kept. Nothing that is really one is longer, but a game server can write what it likes, and
 	/// a database server refuses what doesn't fit.
 	/// </summary>

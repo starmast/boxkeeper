@@ -1,0 +1,2 @@
+BOXKEEPER1 json 53f34b17e3bab3ef5d411b435aae693e912fad6a73e3f12474a23a7057a676ea
+{"rev":1,"ranks":[{"id":"team","name":"Team","immunity":30,"inherits":"player","permissions":["panel.access"]},{"id":"regular","name":"Regular","immunity":1,"inherits":"player","permissions":[]}],"users":[{"steamId":"76561197960268006","name":"Hanna","rank":"team","until":0}]}

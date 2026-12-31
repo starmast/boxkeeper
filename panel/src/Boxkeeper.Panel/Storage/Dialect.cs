@@ -38,6 +38,25 @@ public abstract partial class Dialect(DatabaseAddress address)
 	/// <summary>Checks that the panel can work with this database, and adds the tables that are missing.</summary>
 	public abstract void Prepare(Session db);
 
+	private const string Edition = "data.edition", OldestEdition = "data.oldest";
+
+	private static int? EditionIn(Session db, string key) => int.TryParse(db.Text("SELECT value FROM [settings] WHERE \"key\" = @key", ("key", key)), out var number) ? number : null;
+
+	/// <summary>Refuses data that a newer version of the panel changed too much for this one. Nothing may be changed before this.</summary>
+	protected static void CheckEdition(Session db)
+	{
+		if (EditionIn(db, OldestEdition) > Tables.Edition)
+			throw new DatabaseRefusedException("The panel's data was last used by a newer version of Boxkeeper, and this version can't work with it any more. Install the newest version of the panel. To stay with this one, put back a copy of the data from before the update.");
+	}
+
+	/// <summary>Writes down which panels can use the tables, unless a newer version already did.</summary>
+	protected static void SetEdition(Session db)
+	{
+		if (EditionIn(db, Edition) >= Tables.Edition) return;
+		foreach (var (key, number) in new[] { (Edition, Tables.Edition), (OldestEdition, Tables.OldestEdition) })
+			db.Put("UPDATE [settings] SET value = @value WHERE \"key\" = @key", "INSERT INTO [settings] (\"key\", value) VALUES (@key, @value)", ("key", key), ("value", $"{number}"));
+	}
+
 	/// <summary>Whether something went wrong because the database is away or in trouble, and not because of what it was asked.</summary>
 	public abstract bool IsAway(Exception e);
 
@@ -136,6 +155,8 @@ public sealed class SqliteDialect(DatabaseAddress address) : Dialect(address)
 	public override void Prepare(Session db)
 	{
 		Product = "SQLite";
+		var there = db.Rows("SELECT name FROM sqlite_master WHERE type = 'table'", r => r.Text(0)).ToHashSet();
+		if (there.Contains("settings")) CheckEdition(db);
 		db.Execute($"""
 			PRAGMA journal_mode = WAL;
 			CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -196,18 +217,22 @@ public sealed class SqliteDialect(DatabaseAddress address) : Dialect(address)
 			CREATE TABLE IF NOT EXISTS samples (server TEXT NOT NULL, at INTEGER NOT NULL, players INTEGER, cpu REAL, memory INTEGER, PRIMARY KEY (server, at)) WITHOUT ROWID;
 			""");
 
-		foreach (var column in new[] { "sharedComputer", "sharedSaved" })
+		foreach (var table in Tables.All.Where(t => there.Contains(t.Name)))
 		{
-			if (db.Number("SELECT COUNT(*) FROM pragma_table_info('visits') WHERE name = @name", ("name", column)) == 0) db.Execute($"ALTER TABLE visits ADD COLUMN {column} TEXT");
-			db.Execute($"CREATE INDEX IF NOT EXISTS visits_{column} ON visits ({column})");
+			var columns = db.Rows("SELECT name FROM pragma_table_info(@table)", r => r.Text(0), ("table", table.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			foreach (var column in table.Columns.Where(c => !columns.Contains(c.Name.Trim('"')))) db.Execute($"ALTER TABLE {table.Name} ADD COLUMN {column.Name} {Kind(column)}");
 		}
 
-		// How far each run of a server was read. Older versions worked that out from the history, but not everything stays in there.
-		db.Execute("""
-			INSERT INTO runs SELECT server, epoch, MAX(seq), MAX(id) FROM activity WHERE epoch IS NOT NULL GROUP BY server, epoch
-			ON CONFLICT DO UPDATE SET seq = MAX(seq, excluded.seq), activity = MAX(activity, excluded.activity)
-			""");
+		// These may be on columns that were only just added.
+		db.Execute("CREATE INDEX IF NOT EXISTS visits_sharedComputer ON visits (sharedComputer); CREATE INDEX IF NOT EXISTS visits_sharedSaved ON visits (sharedSaved)");
+
+		// How far each run of a server was read. The first versions worked that out from the history.
+		if (there.Contains("activity") && !there.Contains("runs"))
+			db.Execute("INSERT INTO runs SELECT server, epoch, MAX(seq), MAX(id) FROM activity WHERE epoch IS NOT NULL GROUP BY server, epoch");
+		SetEdition(db);
 	}
+
+	private static string Kind(Column column) => column.Kind switch { ColumnKind.Text => "TEXT", ColumnKind.Real => "REAL", _ => "INTEGER" };
 
 	public override long LastId(Session db, Table table) => db.Number("SELECT MAX(seq) FROM sqlite_sequence WHERE name = @name", ("name", table.Name)) ?? 0;
 
@@ -237,6 +262,7 @@ public abstract partial class ServerDialect(DatabaseAddress address) : Dialect(a
 		Check(db);
 		var there = db.Rows($"SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = {Schema}", r => (Table: r.Text(0).ToLowerInvariant(), Column: r.Text(1).ToLowerInvariant()))
 			.ToLookup(c => c.Table, c => c.Column);
+		if (there.Contains(Tables.Prefix + "settings")) CheckEdition(db);
 		var indexes = Indexes(db).Select(i => i.ToLowerInvariant()).ToHashSet();
 		var missing = new List<string>();
 		foreach (var table in Tables.All)
@@ -247,6 +273,7 @@ public abstract partial class ServerDialect(DatabaseAddress address) : Dialect(a
 			missing.AddRange(table.Indexes.Where(i => !indexes.Contains($"{name}_{i.Name}")).Select(i => Create(table, i)).OfType<string>());
 		}
 		if (missing.Count > 0) db.Execute(string.Join(";\n", missing));
+		SetEdition(db);
 	}
 
 	/// <summary>Refuses a database that is too old, or set up in a way that the panel can't work with.</summary>

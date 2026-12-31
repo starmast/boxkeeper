@@ -35,8 +35,8 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 
 ## Get started
 
-1. Download Boxkeeper for Windows or Linux from the [releases page](../../releases), and unpack it.
-2. Start it. Your browser opens, or on a Linux server it prints an address and a setup code.
+1. Get Boxkeeper from the [releases page](../../releases). For Windows, download it and unpack it. For Linux, copy one line from there.
+2. On Windows, start `Boxkeeper.exe`, and your browser opens. On Linux it starts by itself, and shows a setup code and how to open it.
 3. Choose a recovery password, then **A new server**. Boxkeeper downloads the s&box server (about 10 GB), adds its addon and starts it.
    If you already have a server, choose that instead.
 4. Choose **Link Steam account** at the top. That makes you the owner, in the panel and in the game.
@@ -61,6 +61,7 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 ## Not tested yet
 
 - A real rented host over the internet. The host panel, SFTP and FTP were tested against real copies of that software
+- Starting the panel together with Windows, after really signing in to it
 - Updating the panel from a real release on GitHub. It was tested with a copy of the releases page on the same computer, on Windows, Linux and in Docker
 - Getting the addon from the Steam Workshop instead of from the panel
 - The translations. Nobody who speaks German, Spanish, French or Russian has checked them yet

@@ -36,6 +36,9 @@ public sealed record Patience
 	/// <summary>Without players before a server counts as quiet. Someone who lost the connection may be on the way back.</summary>
 	public TimeSpan Quiet { get; init; } = TimeSpan.FromMinutes(5);
 
+	/// <summary>Between looks at whether it is time for what the panel does once a day.</summary>
+	public TimeSpan Upkeep { get; init; } = TimeSpan.FromMinutes(5);
+
 	/// <summary>Between looks at how busy the servers are.</summary>
 	public TimeSpan Sample { get; init; } = TimeSpan.FromMinutes(1);
 

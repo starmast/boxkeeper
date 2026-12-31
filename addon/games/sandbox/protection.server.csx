@@ -11,6 +11,15 @@ public sealed class BoxkeeperMade : Component, IPhysgunEvent, ICarryEvent
 	public bool CouldMove { get; set; }
 	public bool WasNoclip { get; set; }
 
+	/// <summary>Remembers how it is now, for when someone drives it.</summary>
+	public void Remember()
+	{
+		if ( GameObject.GetComponent<DrivenProp>().IsValid() ) return;
+		var body = GameObject.GetComponent<Rigidbody>();
+		CouldMove = body.IsValid() && body.MotionEnabled;
+		WasNoclip = GameObject.Tags.Has( "noclip" );
+	}
+
 	void IPhysgunEvent.OnPhysgunGrab( IPhysgunEvent.GrabEvent e )
 	{
 		if ( !BoxkeeperProtection.MayMove( e.Grabber, SteamId ) ) e.Cancelled = true;
@@ -30,6 +39,9 @@ public sealed class BoxkeeperProtection
 {
 	const string Setting = "sandbox.protection";
 
+	/// <summary>How many things to look at in one tick. That takes about a millisecond.</summary>
+	public const int AtOnce = 500;
+
 	readonly BoxkeeperModule _module;
 	readonly BoxkeeperServer _server;
 	readonly BoxkeeperProps _props;
@@ -39,6 +51,10 @@ public sealed class BoxkeeperProtection
 
 	/// <summary>Players who have to stop driving something, and from when on their own game can do it.</summary>
 	readonly Dictionary<Player, double> _letGo = new();
+
+	/// <summary>When to begin the next look around, and whether one is going on.</summary>
+	double _nextLook;
+	bool _isLooking;
 
 	public BoxkeeperProtection( BoxkeeperModule module, BoxkeeperProps props )
 	{
@@ -132,22 +148,36 @@ public sealed class BoxkeeperProtection
 		}
 	}
 
-	/// <summary>Notices who made what, and removes what people left behind. Runs every second.</summary>
+	/// <summary>Notices who made what, and removes what people left behind. Runs in every tick. It begins every second, and does a part at a time.</summary>
+	public void LookOn()
+	{
+		if ( !_isLooking )
+		{
+			if ( RealTime.NowDouble < _nextLook ) return;
+			_nextLook = RealTime.NowDouble + 1;
+			_isLooking = true;
+		}
+		if ( !_props.LookOn( AtOnce ) ) return;
+		_isLooking = false;
+		CheckLeft();
+	}
+
+	/// <summary>The same, all at once.</summary>
 	public void Look()
 	{
-		var left = new Dictionary<string, List<BoxkeeperMade>>();
+		_props.LookOn( int.MaxValue );
+		CheckLeft();
+	}
+
+	/// <summary>Removes the things of people who have been away for too long.</summary>
+	void CheckLeft()
+	{
 		var here = Connection.All.Select( c => c.SteamId.ToString() ).ToHashSet();
-		foreach ( var made in _props.Spawned() )
+		var left = new Dictionary<string, List<BoxkeeperMade>>();
+		foreach ( var id in _props.Made.Keys.Where( id => !here.Contains( id ) ).ToList() )
 		{
-			if ( !made.GameObject.GetComponent<DrivenProp>().IsValid() )
-			{
-				var body = made.GameObject.GetComponent<Rigidbody>();
-				made.CouldMove = body.IsValid() && body.MotionEnabled;
-				made.WasNoclip = made.GameObject.Tags.Has( "noclip" );
-			}
-			if ( here.Contains( made.SteamId ) ) continue;
-			if ( !left.TryGetValue( made.SteamId, out var things ) ) left[made.SteamId] = things = new List<BoxkeeperMade>();
-			things.Add( made );
+			var things = _props.Made[id].Where( m => m.IsValid() ).ToList();
+			if ( things.Count > 0 ) left[id] = things;
 		}
 
 		foreach ( var id in _gone.Keys.ToList() )

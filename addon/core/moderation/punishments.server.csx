@@ -11,6 +11,9 @@ public sealed class BoxkeeperPunishments
 	/// <summary>The entries by player, or null when that has to be made again. Going through thousands of them for everyone who plays takes too long.</summary>
 	Dictionary<string, BoxkeeperPunishment> _byPlayer;
 
+	/// <summary>When the first of them ends, so that nobody has to go through all of them to see that nothing did. 0 when that has to be found again.</summary>
+	long _firstEnd;
+
 	public long Rev => _file.Rev;
 
 	/// <param name="name">The file's name: "bans", "gags" or "mutes".</param>
@@ -117,7 +120,9 @@ public sealed class BoxkeeperPunishments
 	/// <summary>Removes entries that have ended and returns them.</summary>
 	public List<BoxkeeperPunishment> TakeEnded()
 	{
+		if ( _firstEnd == 0 ) _firstEnd = _file.Entries.Where( p => p.Until != 0 ).Select( p => p.Until ).DefaultIfEmpty( long.MaxValue ).Min();
 		var now = BoxkeeperStore.Now(); // Asked once, because there can be thousands of them.
+		if ( now < _firstEnd ) return new List<BoxkeeperPunishment>();
 		var ended = _file.Entries.Where( p => p.Until != 0 && p.Until <= now ).ToList();
 		foreach ( var entry in ended ) _file.Entries.Remove( entry );
 		if ( ended.Count > 0 ) Changed();
@@ -127,6 +132,7 @@ public sealed class BoxkeeperPunishments
 	void Changed()
 	{
 		_byPlayer = null;
+		_firstEnd = 0;
 		_file.Rev++;
 		_unsaved = true;
 	}

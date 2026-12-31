@@ -91,12 +91,6 @@ public sealed class Database
 	public Database(Dialect dialect, DatabaseGuard? guard)
 	{
 		(_dialect, _guard) = (dialect, guard);
-		var old = DateTimeOffset.UtcNow.AddDays(-KeepDays).ToUnixTimeSeconds();
-		Use(db => db.Execute("""
-			DELETE FROM [activity] WHERE at < @old; DELETE FROM [visits] WHERE joinedAt < @old; DELETE FROM [samples] WHERE at < @old;
-			DELETE FROM [accounts] WHERE checkedAt < @old; DELETE FROM [appeals] WHERE at < @old
-			""", ("old", old)), isWrite: true, longest: 0);
-
 		Read(db =>
 		{
 			foreach (var (key, value) in db.Rows("SELECT \"key\", value FROM [settings]", r => (r.Text(0), r.Text(1)))) _settings[key] = value;
@@ -118,6 +112,8 @@ public sealed class Database
 
 	/// <summary>The computer that the database is on, or the file.</summary>
 	public string Place => _dialect.Address.Place;
+
+	public DatabaseAddress Address => _dialect.Address;
 
 	/// <summary>Lets go of the database, because the panel closes and another one may be about to use it. A server isn't used again after that.</summary>
 	public void Release()
@@ -258,6 +254,17 @@ public sealed class Database
 			_held.TryRemove(id, out _);
 			foreach (var run in _runs.Keys.Where(r => r.Server == id)) _runs.TryRemove(run, out _);
 		}
+	}
+
+	/// <summary>Deletes everything that is older than the panel keeps things. <see cref="Upkeep"/> does this at the start and once a day.</summary>
+	public void DeleteOld(DateTimeOffset now)
+	{
+		var old = now.AddDays(-KeepDays).ToUnixTimeSeconds();
+
+		// This reads all of both, although the oldest rows mostly come first. A server with a wrong clock can write any time, and one such row must not keep the ones after it.
+		DeleteFrom("activity", "at < @old", ("old", old));
+		DeleteFrom("visits", "joinedAt < @old", ("old", old));
+		Write(db => db.Execute("DELETE FROM [samples] WHERE at < @old; DELETE FROM [accounts] WHERE checkedAt < @old; DELETE FROM [appeals] WHERE at < @old", ("old", old)));
 	}
 
 	/// <summary>Deletes what may be hundreds of thousands of rows, a few at a time.</summary>

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { get, post } from '../api'
 import { useServer } from '../commands'
+import { DebugLogs } from '../debug'
 import { useAct } from '../frame'
 import { LiveContext, type ConsoleLine } from '../live'
 import { t } from '../texts'
@@ -9,7 +10,7 @@ import { Empty, Panel } from '../ui'
 const most = 2000
 
 export function ConsolePage() {
-  const { path, server } = useServer()
+  const { path, server, session } = useServer()
   const { listen, versions } = useContext(LiveContext)
   const { act } = useAct()
   const [lines, setLines] = useState<ConsoleLine[]>([])
@@ -56,7 +57,7 @@ export function ConsolePage() {
   }
 
   return (
-    <Panel title={t('Console')}>
+    <Panel title={t('Console')} action={session.panelOwner && <DebugLogs server={server.id} />}>
       {lines.length === 0 ? <Empty>{server.hearsConsole ? t('Nothing yet.') : server.kind === 'local' ? t('The console appears here when you start the server from this panel.') : t("Your host's console can't be followed right now. Commands still work while the server is running.")}</Empty> : (
         <div className="console" ref={box} tabIndex={0} role="log" aria-label={t('Console')} onScroll={(e) => {
           const el = e.currentTarget

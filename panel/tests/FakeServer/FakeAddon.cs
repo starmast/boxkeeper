@@ -511,5 +511,12 @@ public sealed class FakeAddon : IDisposable
 		}
 	}
 
-	public void Dispose() => _timer?.Dispose();
+	/// <summary>Also waits for a round that still runs. It would write its lists over those of whatever comes next.</summary>
+	public void Dispose()
+	{
+		if (_timer is null) return;
+		using var done = new ManualResetEvent(false);
+		if (_timer.Dispose(done)) done.WaitOne();
+		_timer = null;
+	}
 }

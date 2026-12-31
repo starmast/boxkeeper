@@ -152,7 +152,7 @@ DELETE FROM boxkeeper_settings WHERE "key" = 'moved.to';
 Back up the database, such as with `pg_dump` or `mysqldump`, and the panel's data folder at about the same time. If you lose the folder, the panel still
 starts with the database, but you have to enter all passwords and webhooks again.
 
-When the panel updates itself, it doesn't make a copy of a database first, as it does with its own file. It doesn't have to: new versions
+The panel's daily copies are only for its own file. When it updates itself, it doesn't make a copy of a database first, as it does with its own file. It doesn't have to: new versions
 only add to the tables, so if one of them doesn't start, the one before it goes on with what is there.
 
 ## When the database is away

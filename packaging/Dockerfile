@@ -20,7 +20,7 @@ COPY panel/Directory.Build.props panel/
 COPY panel/src panel/src
 COPY --from=web /src/panel/src/Boxkeeper.Panel/wwwroot panel/src/Boxkeeper.Panel/wwwroot
 ARG GITHUB_REPOSITORY=
-RUN dotnet publish panel/src/Boxkeeper.Panel -c Release --nologo -v q -o /app -p:DebugType=none -p:UseAppHost=false \
+RUN dotnet publish panel/src/Boxkeeper.Panel -c Release --nologo -v q -o /app -p:DebugType=embedded -p:UseAppHost=false \
 	&& cp LICENSE THIRD-PARTY-NOTICES.md /app/
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

@@ -1,34 +1,47 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Boxkeeper.Panel.Storage;
 
 namespace Boxkeeper.Panel.Updates;
 
 /// <summary>
 /// Runs the newest version of the panel as another program, and stays as the one that Windows, systemd or Docker knows. If a new version
 /// doesn't start, the one before it comes back. An installed program can be years older than the version it starts, so what
-/// the two say to each other must stay the same: the variable, the exit code, and the end of the input that means "stop".
+/// the two say to each other must stay the same: the variables, the exit code, and the end of the input that means "stop".
 /// </summary>
 /// <param name="patience">How long a new version may take to start for the first time.</param>
 public sealed class Launcher(Versions versions, string data, IReadOnlyList<string> arguments, TimeSpan? patience = null)
 {
-	private const string Variable = "BOXKEEPER_Launcher";
+	/// <summary>The path of the program that the owner installed, and its version.</summary>
+	private const string Variable = "BOXKEEPER_Launcher", VersionVariable = "BOXKEEPER_LauncherVersion";
 
 	/// <summary>The exit code of a panel that wants to be started again, as the newest version.</summary>
 	public const int Again = 75;
+
+	/// <summary>Where to write down what went wrong, besides the window.</summary>
+	public FileLog? Log { get; init; }
 
 	private readonly TimeSpan _patience = patience ?? TimeSpan.FromMinutes(3);
 	private readonly Lock _lock = new();
 	private Process? _running;
 	private bool _isStopping;
 
-	/// <summary>Whether another Boxkeeper started this one.</summary>
-	public static bool IsChild { get; } = TakeVariable();
+	private static readonly string? GivenPath = Take(Variable), GivenVersion = Take(VersionVariable);
 
-	private static bool TakeVariable()
+	/// <summary>Whether another Boxkeeper started this one.</summary>
+	public static bool IsChild => GivenPath is not null;
+
+	/// <summary>The program that the owner installed, which is the one to start. It can be older than this one.</summary>
+	public static string InstalledProgram => GivenPath ?? Environment.ProcessPath!;
+
+	/// <summary>The version of that program.</summary>
+	public static string InstalledVersion => IsChild ? GivenVersion ?? "?" : Versions.Own.ToString();
+
+	private static string? Take(string variable)
 	{
-		var isThere = Environment.GetEnvironmentVariable(Variable) is not null;
-		Environment.SetEnvironmentVariable(Variable, null); // It isn't meant for the servers that the panel starts.
-		return isThere;
+		var value = Environment.GetEnvironmentVariable(variable);
+		Environment.SetEnvironmentVariable(variable, null); // It isn't meant for the servers that the panel starts.
+		return value;
 	}
 
 	/// <summary>Calls back when the program that started this one wants it to stop, or is gone.</summary>
@@ -60,11 +73,18 @@ public sealed class Launcher(Versions versions, string data, IReadOnlyList<strin
 		{
 			var version = versions.Newest();
 			var (code, hasWorked) = await RunAsync(version, isRestart);
-			if (_isStopping || (code != Again && hasWorked)) return code;
+			if (_isStopping || (code != Again && hasWorked))
+			{
+				// If it couldn't write down why by itself, this at least says that it happened.
+				if (!_isStopping && code != 0) Log?.Write(LogLevel.Error, "Boxkeeper", $"The panel ended by itself (code {code})."); // not a text
+				return code;
+			}
 			isRestart = true;
 			if (code == Again) continue;
 
-			Console.WriteLine($"Boxkeeper {version!.Version} didn't start (code {code}). The version before it starts again.");
+			var problem = $"Boxkeeper {version!.Version} didn't start (code {code}). The version before it starts again."; // not a text
+			Console.WriteLine(problem);
+			Log?.Write(LogLevel.Error, "Boxkeeper", problem);
 			Versions.MarkFailed(version);
 			versions.RestoreDatabase();
 		}
@@ -114,7 +134,8 @@ public sealed class Launcher(Versions versions, string data, IReadOnlyList<strin
 		List<string> more = ["--Data", data];
 		if (isRestart) more.AddRange(["--OpenBrowser", "false", "--ResetPassword", "false"]);
 		foreach (var argument in more) start.ArgumentList.Add(argument);
-		start.Environment[Variable] = "1";
+		start.Environment[Variable] = Environment.ProcessPath;
+		start.Environment[VersionVariable] = Versions.Own.ToString();
 		return start;
 	}
 

@@ -1,4 +1,6 @@
-# The same line endings everywhere. Shell scripts don't run with Windows ones.
+# The same line endings everywhere. Shell scripts don't run with Windows ones, and those for Windows need them.
 * text=auto eol=lf
+*.cmd text eol=crlf
 # These test samples must stay exactly as they are, one with a Windows line ending on purpose.
 protocol/samples/*.msg -text
+protocol/baselines/**/*.msg -text

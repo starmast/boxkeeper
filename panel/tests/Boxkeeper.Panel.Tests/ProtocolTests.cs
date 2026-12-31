@@ -35,6 +35,31 @@ public class ProtocolTests
 		}
 	}
 
+	/// <summary>The lists that older addons saved. A new panel can meet every one of them.</summary>
+	[Fact]
+	public void Reads_the_lists_of_every_version()
+	{
+		var versions = Directory.GetDirectories(Path.Combine(Samples, "..", "baselines"));
+		Assert.NotEmpty(versions);
+		foreach (var version in versions)
+		{
+			T List<T>(string name) => JsonSerializer.Deserialize<T>(Frame.Decode(File.ReadAllBytes(Path.Combine(version, name + ".msg")))!, ProtocolJson.Options)!;
+			foreach (var name in new[] { "bans", "gags", "mutes", "jails" })
+			{
+				var list = List<PunishmentFile>(name);
+				Assert.Equal(3, list.Entries.Count);
+				Assert.All(list.Entries, e => Assert.Equal("Moe 日本 🎮", e.By!.Name));
+				Assert.Contains(list.Entries, e => e is { From: "Second server", Locked: true });
+				Assert.Single(list.Lifted!);
+			}
+			Assert.Contains(List<RankFile>("ranks").Users, u => u is { Rank: "admin", Until: > 0 });
+			Assert.Equal(["ban", "warn", "note"], List<HistoryFile>("history").Entries.Select(e => e.Type));
+			Assert.Equal(["open", "claimed", "closed"], List<ReportFile>("reports").Entries.Select(r => r.State));
+			var settings = List<SettingsFile>("settings");
+			Assert.True(settings is { Whitelist: true, WarningDays: 60, MenuKey: "F9" } && settings.Allowed.Count == 1 && settings.WarningRules.Count == 3);
+		}
+	}
+
 	[Fact]
 	public void Writes_exactly_what_the_samples_contain()
 	{

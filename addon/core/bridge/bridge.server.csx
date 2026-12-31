@@ -97,7 +97,7 @@ public sealed class BoxkeeperBridge
 			var body = BoxkeeperFrame.Decode( BoxkeeperStore.ReadBytes( path ) );
 			if ( body != null ) return JsonSerializer.Deserialize<BoxkeeperEventFile>( body, BoxkeeperStore.Options );
 		}
-		catch ( Exception e ) { Log.Warning( "[Boxkeeper] Couldn't read " + path + ": " + e.Message ); }
+		catch ( Exception e ) { BoxkeeperDebug.Warn( "Couldn't read " + path + ": " + e.Message ); }
 		return null;
 	}
 
@@ -112,7 +112,7 @@ public sealed class BoxkeeperBridge
 		var newest = BoxkeeperStore.Root + "/" + EventPath( good.Epoch, good.Events[0].Seq );
 		if ( !FileSystem.Data.FileExists( newest ) || ReadFile( newest ) != null ) return;
 		try { FileSystem.Data.WriteAllBytes( newest, BoxkeeperStore.ReadBytes( spare ) ); }
-		catch ( Exception e ) { Log.Warning( "[Boxkeeper] Couldn't repair " + newest + ": " + e.Message ); }
+		catch ( Exception e ) { BoxkeeperDebug.Warn( "Couldn't repair " + newest + ": " + e.Message ); }
 	}
 
 	/// <summary>
@@ -343,7 +343,7 @@ public sealed class BoxkeeperBridge
 		try { return run( command ); }
 		catch ( Exception e )
 		{
-			Log.Error( "[Boxkeeper] The command " + command.Type + " failed: " + e.Message );
+			BoxkeeperDebug.Error( "The command " + command.Type + " failed: " + e.Message );
 			return BoxkeeperResult.No( "The addon hit an error: {0}", e.Message );
 		}
 	}

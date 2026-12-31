@@ -27,57 +27,43 @@ Leave the black window open while you use the panel. Closing it also stops the s
 Windows may warn that it doesn't know the program, because it isn't signed. "More info" then shows a button to run it anyway. If
 Smart App Control blocks it, there is no such button. Use Docker or a Linux computer instead.
 
-To start the panel when you sign in, press Windows+R, enter `shell:startup`, and put a shortcut to `Boxkeeper.exe` in the folder that
-opens.
+To start the panel together with Windows, turn on **Start when I sign in to Windows** under **Panel settings**. It then starts minimized.
 
 ## Linux
 
-For a 64-bit Intel or AMD computer. To try it, unpack the download and run it:
+For a 64-bit Intel or AMD computer with systemd, such as one with Ubuntu, Debian or Fedora. Each release on the [releases page](../../../releases) shows one
+line to copy, which looks like this:
 
 ```
-tar -xzf boxkeeper-*-linux.tar.gz
-./boxkeeper/boxkeeper
+curl -fsSL https://github.com/<project>/releases/latest/download/install.sh | sudo bash
 ```
 
-It prints the address and a setup code. If the game server will run on this computer too, it needs two packages:
-`sudo apt install lib32gcc-s1 libfontconfig1` on Ubuntu and Debian.
+It adds what the game server needs, puts the program in `/opt/boxkeeper` and its data in `/var/lib/boxkeeper`, and sets up a service with an account of its
+own, so that the panel starts with the computer. At the end it shows the setup code, and how to open the panel from your own computer. You can
+read [the script](../packaging/install.sh) first.
 
-### As a service
+- **With a name of your own:** put `-s -- --public-url https://panel.example.com` after `sudo bash`. See [HTTPS](#https).
+- **Without internet access:** unpack the download for Linux there, and run `sudo bash boxkeeper/install.sh`.
+- **To take it off again:** put `-s -- --remove` after `sudo bash`. The data stays, and it says how to delete that too.
+- **Only to try it:** unpack the download and run `./boxkeeper/boxkeeper`. Nothing gets installed.
 
-So that it starts with the computer, under an account of its own:
-
-```
-sudo mkdir -p /opt/boxkeeper
-sudo tar -xzf boxkeeper-*-linux.tar.gz -C /opt/boxkeeper --strip-components 1
-sudo useradd --system --home-dir /var/lib/boxkeeper --shell /usr/sbin/nologin boxkeeper
-sudo cp /opt/boxkeeper/boxkeeper.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now boxkeeper
-```
-
-`sudo journalctl -u boxkeeper` shows the setup code. Its data is in `/var/lib/boxkeeper`, and new game servers go there too. The panel
-only listens on that computer, so see [below](#opening-the-panel-from-other-computers) for how to open it.
+`sudo journalctl -u boxkeeper` shows what the panel says, also the setup code.
 
 ## Docker
 
-The image has everything the panel and the game server need. Each release names a finished one, which you can use below in place of
-`boxkeeper` at the end. Or build it from this project's folder:
+The image has everything the panel and the game server need. Each release on the [releases page](../../../releases) names its image, which goes at the end
+of the first line:
 
 ```
-docker build -f packaging/Dockerfile -t boxkeeper .
-```
-
-Then start it:
-
-```
-docker run -d --name boxkeeper --restart unless-stopped --stop-timeout 60 -p 127.0.0.1:40125:40125 -v boxkeeper:/data boxkeeper
+docker run -d --name boxkeeper --restart unless-stopped --stop-timeout 60 -p 127.0.0.1:40125:40125 -v boxkeeper:/data <image>
 docker logs boxkeeper
 ```
 
 The log shows the setup code. Open `http://localhost:40125`. Everything is kept in the volume `boxkeeper`, including game servers. Turn on
 **Start it together with this panel** in a server's settings, so that it also returns after the container restarts.
 
-For a panel at a name of your own with HTTPS, use [compose.yml](../packaging/compose.yml) instead. It says how at the top.
+For a panel at a name of your own with HTTPS, use the file `compose.yml` from the releases page instead. It says how at the top. To build the image
+yourself, run `docker build -f packaging/Dockerfile -t boxkeeper .` in this project's folder.
 
 ## Adding a server
 
@@ -116,12 +102,7 @@ caddy reverse-proxy --from panel.example.com --to 127.0.0.1:40125
 Tell the panel the address that people use. Otherwise it refuses the name, and signing in with Steam doesn't work:
 
 - Started by hand: `./boxkeeper --PublicUrl https://panel.example.com`
-- As a service: `sudo systemctl edit boxkeeper`, add these two lines, then `sudo systemctl restart boxkeeper`
-
-  ```
-  [Service]
-  Environment=BOXKEEPER_PublicUrl=https://panel.example.com
-  ```
+- As a Linux service: run the line for installing again, with `-s -- --public-url https://panel.example.com` after `sudo bash`
 
 If the proxy runs on another computer, also give the panel its address with `--Proxy`, or it can't tell visitors apart when someone
 keeps guessing the password. Let only the proxy reach the panel.
@@ -176,7 +157,7 @@ You can also replace the program yourself, such as on a computer without interne
 one it downloaded.
 
 - **Windows:** close Boxkeeper, and unpack the new version over the old one. Your data stays in `boxkeeper-data`.
-- **Linux service:** `sudo systemctl stop boxkeeper`, unpack as before, `sudo systemctl start boxkeeper`.
+- **Linux service:** run the line for installing again, or the `install.sh` in the unpacked download. Your data and settings stay.
 - **Docker:** get or build the new image, `docker rm -f boxkeeper`, and run it again with the same volume. Do this now and then even if you
   update from the browser, because the image also has the system's own security updates.
 
@@ -191,12 +172,17 @@ copy after 30 days. In [a database of your own](database.md), there is no such c
 
 - Everything the panel knows is in its data folder: `boxkeeper-data` next to the program, `/var/lib/boxkeeper` for the service, or the
   volume in Docker. Close the panel before you copy it. If it uses [a database of your own](database.md#backups), copy both.
+- **The panel copies its own data once a day**, into `backups/panel` in that folder, and keeps the last seven. **Panel settings** says when the last one was
+  made. To go back to one, close the panel, unpack it, and put its `boxkeeper.db` in the place of the one in the data folder. Delete
+  `boxkeeper.db-wal` and `boxkeeper.db-shm` there if you see them.
+- Those copies are on the same disk. For one somewhere else, copy the newest now and then, or choose another disk with `--Backups`. The keys to your host
+  passwords aren't in them, so if the data folder is lost, you have to enter those passwords and webhooks again.
 - That folder has the keys to your host passwords and webhooks. Keep copies of it as safe as those passwords.
 - On Windows those keys only work for your own account on the same computer. After moving, enter host passwords, server passwords and
   webhooks again.
-- Backups that the panel makes contain a server's saved data: ranks, bans, saves, [modules](modules.md) and its settings files. They aren't a copy
+- Backups of a server contain its saved data: ranks, bans, saves, [modules](modules.md) and its settings files. They aren't a copy
   of the panel, and don't contain chat.
-- To remove Boxkeeper, delete its folder. To take the addon off a server, delete `addons/sandbox/Assets/boxkeeper` and
+- To remove Boxkeeper on Windows, turn off starting with Windows, and delete its folder. For Linux, see [above](#linux). To take the addon off a server, delete `addons/sandbox/Assets/boxkeeper` and
   `addons/sandbox/Code/BoxkeeperHardware.cs` there. The addon's data is in `data/<maker>/<gamemode>/boxkeeper`.
 
 ## Options
@@ -212,6 +198,7 @@ Add these after the program's name, such as `--ResetPassword true`. Each also wo
 | `--Data <folder>`, `--Backups <folder>` | Where the panel keeps its data and backups |
 | `--Database <address>`, `--CopyFrom <address>` | Keeps the data in [PostgreSQL, MySQL or MariaDB](database.md), and brings it from there. The guide shows safer places for the address |
 | `--ResetPassword true` | Forgets the recovery password and shows a new setup code. Servers and settings stay |
+| `--DebugLogs true` | Only writes [the debug logs](#debug-logs) into the data folder, for when the panel doesn't start |
 | `--OpenBrowser false` | Doesn't open your browser at the start |
 | `--Updates off` | Never looks for new versions of the panel. A project on GitHub, such as `someone/boxkeeper`, gets them from there |
 
@@ -245,6 +232,31 @@ You can add the panel later. It finds the ranks, bans and history that are alrea
   If it is, the console shows what is wrong. Bans don't work until this is solved.
 - **You forgot the recovery password:** start the panel once with `--ResetPassword true`. Staff who sign in with Steam aren't affected.
 - **"Boxkeeper can't write to …":** move the program to a folder of your own, or choose another one with `--Data`.
+- **"Boxkeeper didn't start, because it can't use the address …":** another program uses that port. Choose another one, such as with
+  `--Url http://127.0.0.1:40126`.
 - **Something about the database:** see [when the panel doesn't start](database.md#when-the-panel-doesnt-start).
 - **A game update broke something:** s&box changes often. Check for a newer Boxkeeper. You can stop the addon from loading by deleting its
   folder on the server, and its data stays.
+- **Anything else, or a crash:** [report it](../../../issues) with the debug logs.
+
+### Debug logs
+
+One file with what is needed to find a bug or the reason for a crash. **You make it and post it yourself. Boxkeeper never sends it anywhere.**
+
+- **In the panel:** choose **Download debug logs** under **Panel settings**. The button on a server's **Console** page takes only that server. The
+  panel's owners can do this.
+- **If the panel doesn't start or crashed:**
+  - Windows: double-click `Make debug logs.cmd` next to the program.
+  - Linux, with the service: `sudo -u boxkeeper /opt/boxkeeper/boxkeeper --Data /var/lib/boxkeeper --DebugLogs true`
+  - Docker: `docker run --rm -v boxkeeper:/data <image> --DebugLogs true`, then `docker cp boxkeeper:/data/panel/<file> .`
+
+  It says where the file is.
+- **With the addon alone:** type `!debug`, or choose **Debug file** on the **Settings** page of the menu (F8). That writes
+  `data/<maker>/<gamemode>/boxkeeper/debug.txt` in the server's folder. The addon also does this by itself when something in it breaks. After a crash
+  of the server, add the newest files from its folder `logs` too, and take out names and chat there, because nothing does that for you.
+
+The panel's file has its own log, the servers' last logs and consoles, versions, modules, and what the addon wrote down. Names, Steam IDs,
+addresses, passwords and chat are taken out, as far as Boxkeeper knows them. **Please look through it before you post it.** Other addons can write
+anything into a server's log. Without the panel, a database of your own isn't asked for names. The file says so then.
+
+If s&box itself crashed, it may have left a file ending in `.mdmp`. The debug logs only mention it, because anything can be in there. Don't post that one.

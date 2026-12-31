@@ -17,7 +17,6 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 	BoxkeeperCharacter _character;
 	double _next;
 	Connection _admin;
-	string _lastError;
 
 	// Keep this to Listen only. An error thrown here stops the whole game from starting.
 	public BoxkeeperSandbox( Scene scene ) : base( scene )
@@ -30,9 +29,10 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 		if ( Scene.IsEditor || !Game.IsPlaying || !Networking.IsHost ) return;
 		if ( _character != null )
 		{
-			Attempt( _lag.Tick );
-			Attempt( _limits.CheckNew );
-			Attempt( _protection.LetGo );
+			Attempt( "looking for lag", _lag.Tick );
+			Attempt( "checking limits", _limits.CheckNew );
+			Attempt( "letting go of props", _protection.LetGo );
+			Attempt( "looking after props", _protection.LookOn );
 		}
 		if ( RealTime.NowDouble < _next ) return;
 		_next = RealTime.NowDouble + 1;
@@ -40,22 +40,18 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 		var server = BoxkeeperLink.Current();
 		if ( server == null ) return;
 		if ( _server != server ) Start( server );
-		Attempt( SharePermissions );
+		Attempt( "sharing permissions", SharePermissions );
 		if ( _character == null ) return;
-		Attempt( _protection.Look );
-		Attempt( _friends.SaveIfNeeded );
-		Attempt( _character.HoldJailed );
+		Attempt( "saving friends", _friends.SaveIfNeeded );
+		Attempt( "holding jailed players", _character.HoldJailed );
 	}
 
 	/// <summary>Runs one part. An error is logged once, and never stops the others.</summary>
-	void Attempt( Action part )
+	/// <param name="what">What the part is for. A script can't find out where in it an error happened.</param>
+	void Attempt( string what, Action part )
 	{
 		try { part(); }
-		catch ( Exception e )
-		{
-			if ( _lastError != e.Message ) Log.Error( "[Boxkeeper] " + e.Message );
-			_lastError = e.Message;
-		}
+		catch ( Exception e ) { BoxkeeperDebug.Error( e.Message + " (Sandbox, while " + what + ")" ); }
 	}
 
 	void Start( BoxkeeperServer server )
@@ -80,9 +76,13 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 		_lag.Register();
 		_character = new BoxkeeperCharacter( module );
 		_character.Register();
-		module.OnLeave( ( steamId, name ) => _limits.Forget( steamId ) );
-		Attempt( _game.Register );
-		Attempt( _game.Restore );
+		module.OnLeave( ( steamId, name ) =>
+		{
+			_limits.Forget( steamId );
+			_props.Forget( steamId );
+		} );
+		Attempt( "adding the game settings", _game.Register );
+		Attempt( "putting back the game settings", _game.Restore );
 	}
 
 	/// <summary>
@@ -137,7 +137,7 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 		if ( _character == null || e.Player == null || e.Objects == null ) return;
 		var player = e.Player;
 		var what = NameOf( e.Spawner );
-		BoxkeeperProps.Claim( player, e.Objects );
+		_props.Claim( player, e.Objects );
 		_limits.Check( player, e.Objects, e.Spawner == null || e.Spawner is DuplicatorSpawner ? null : BoxkeeperLimits.KindsIn( e.Spawner ), () => Note( "spawn", player, "{0} spawned {1}", what ) );
 	}
 
@@ -163,7 +163,7 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 			Note( "tool", player, "{0} used {1}", what );
 			return;
 		}
-		BoxkeeperProps.Claim( player, e.CreatedObjects );
+		_props.Claim( player, e.CreatedObjects );
 		_limits.Made( player.SteamId.ToString() );
 		var kind = BoxkeeperLimits.PlacedBy( e.Tool );
 		_limits.Check( player, e.CreatedObjects, kind == null ? null : new List<string> { kind }, () => Note( "tool", player, "{0} used {1}", what ) );

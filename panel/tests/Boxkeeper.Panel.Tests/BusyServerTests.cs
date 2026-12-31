@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Boxkeeper.Panel.Protocol;
+using Boxkeeper.Panel.Servers;
 using FakeServer;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 using static Boxkeeper.Panel.Tests.PanelFixture;
 
@@ -21,10 +24,14 @@ public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 	/// <summary>The longest that a page may take, also with ten people at once, and a search that has to read the whole history.</summary>
 	private static readonly TimeSpan Longest = TimeSpan.FromSeconds(3), LongestForTen = TimeSpan.FromSeconds(12), LongestForAll = TimeSpan.FromSeconds(10);
 
+	/// <summary>How long to measure a panel with nothing to do, and how much of one processor core it may use then, in percent.</summary>
+	private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(5);
+	private const double MostWhenQuiet = 25;
+
 	/// <summary>Nothing in the history has these words, so a search for them reads all of it.</summary>
 	private const string Nowhere = "search=nobody+wrote+this";
 
-	private readonly PanelFixture _panel = new();
+	private PanelFixture _panel = new();
 	public void Dispose() => _panel.Dispose();
 
 	private static string Id(int i) => (FirstId + i).ToString();
@@ -92,6 +99,43 @@ public sealed class BusyServerTests(ITestOutputHelper output) : IDisposable
 		kick.EnsureSuccessStatusCode();
 		foreach (var stream in streams) await stream.DisposeAsync();
 		Assert.True(together < LongestForTen, $"Ten people had to wait {together.TotalSeconds:0.0} seconds.");
+	}
+
+	/// <summary>
+	/// What the panel does while nothing happens anywhere, with the times it really waits. The pretend servers are quiet too, because they run in the same
+	/// program and would count as well.
+	/// </summary>
+	[Fact]
+	public async Task A_quiet_panel_leaves_the_computer_alone()
+	{
+		_panel.Dispose();
+		_panel = new PanelFixture { Waits = new Patience { Heartbeat = TimeSpan.FromHours(1) } };
+		_panel.Addon.FillALot();
+		var owner = await _panel.SetUpAsync();
+		var addons = new List<FakeAddon> { _panel.Addon };
+		for (var i = 2; i <= 5; i++) addons.Add((await _panel.AddServerAsync(owner, "Server " + i, a => a.FillALot())).Addon);
+
+		async Task<double> QuietAsync(string what)
+		{
+			foreach (var addon in addons) addon.Silent = true;
+			await Task.Delay(1500); // Until it has read what they wrote last.
+			using var self = Process.GetCurrentProcess();
+			var (before, started) = (self.TotalProcessorTime, Stopwatch.GetTimestamp());
+			await Task.Delay(QuietFor);
+			self.Refresh();
+			var share = (self.TotalProcessorTime - before) / Stopwatch.GetElapsedTime(started) * 100;
+			output.WriteLine($"{share,7:0.0} % of a processor core  {what}");
+			foreach (var addon in addons) addon.Silent = false;
+			return share;
+		}
+
+		await QuietAsync("5 quiet servers");
+		(await owner.PostAsJsonAsync("/api/sharing", new { all = new SharedKinds(true, true, true), groups = Array.Empty<object>(), onlyReceive = Array.Empty<string>(), isCleaning = false })).EnsureSuccessStatusCode();
+		var lists = _panel.Services.GetRequiredService<SharedLists>();
+		await Task.Delay(3000);
+		await Eventually(() => _panel.Servers.All.All(s => lists.OpenFor(s.Game.Id) == 0), 90);
+		var share = await QuietAsync("5 quiet servers that share 5,000 bans");
+		Assert.True(share < MostWhenQuiet, $"The panel used {share:0} % of a processor core for nothing.");
 	}
 
 	private static async Task<(TimeSpan Time, long Size)> TimeAsync(HttpClient browser, string page)

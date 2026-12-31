@@ -68,8 +68,8 @@ public static class BoxkeeperStore
 				var body = BoxkeeperFrame.Decode( ReadBytes( path ) );
 				if ( body != null && read( body ) ) return true;
 			}
-			catch ( Exception e ) { Log.Warning( "[Boxkeeper] Couldn't read " + path + ": " + e.Message ); }
-			Log.Warning( "[Boxkeeper] " + path + " is damaged." );
+			catch ( Exception e ) { BoxkeeperDebug.Warn( "Couldn't read " + path + ": " + e.Message ); }
+			BoxkeeperDebug.Warn( path + " is damaged." );
 		}
 
 		if ( found ) KeepDamaged( name );
@@ -85,7 +85,7 @@ public static class BoxkeeperStore
 			if ( FileSystem.Data.FileExists( path ) ) FileSystem.Data.WriteAllBytes( Root + "/state/" + kept + extension, ReadBytes( path ) );
 		}
 		var what = BoxkeeperSay.It( "The saved data ({0}) could not be read, so Boxkeeper started without it. The damaged file was kept in {1}/state as {2}.", name, Root, kept );
-		Log.Error( "[Boxkeeper] " + what );
+		BoxkeeperDebug.Error( "The saved data (" + name + ") could not be read, so Boxkeeper started without it. The damaged file was kept as " + kept + "." );
 		Lost.Add( what );
 	}
 }

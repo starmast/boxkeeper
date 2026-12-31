@@ -1,5 +1,6 @@
 import { Component, createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Outcome } from './api'
+import { tellPanel } from './mistakes'
 import { t } from './texts'
 
 type Popup = (close: () => void) => ReactNode
@@ -77,6 +78,9 @@ export function useAct() {
 export class Broken extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false }
   static getDerivedStateFromError = () => ({ broken: true })
+  componentDidCatch(error: unknown) {
+    tellPanel(error)
+  }
   render() {
     if (!this.state.broken) return this.props.children
     return (

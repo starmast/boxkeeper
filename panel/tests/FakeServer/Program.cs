@@ -67,6 +67,7 @@ internal static class FakePanel
 	{
 		var version = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!;
 		File.AppendAllText(Path.Combine(Path.GetDirectoryName(version)!, "log.txt"), Path.GetFileName(version) + " " + string.Join(' ', args) + "\n");
+		File.WriteAllText(Path.Combine(version, "launcher"), Environment.GetEnvironmentVariable("BOXKEEPER_Launcher") + " " + Environment.GetEnvironmentVariable("BOXKEEPER_LauncherVersion"));
 		var does = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "does"));
 		if (does == "crash") return 3;
 		if (does == "hang") Thread.Sleep(Timeout.Infinite);

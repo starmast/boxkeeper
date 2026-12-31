@@ -38,6 +38,8 @@ public static class PanelApi
 
 	public sealed record UpdatesRequest(string? Mode);
 
+	public sealed record StartRequest(bool IsOn);
+
 	public static void Map(IEndpointRouteBuilder app)
 	{
 		app.MapGet("/api/servers", (ServerList servers, CurrentUser user) => servers.All.Where(s => user.Can(s.Game, "panel.access")).Select(s => ServerApi.InShort(s, user))).NeedsAccess();
@@ -53,8 +55,21 @@ public static class PanelApi
 		app.MapGet("/api/live", (CurrentUser user, Following following, HttpContext context) =>
 			TypedResults.ServerSentEvents(Parts(null, user, following, context.RequestAborted))).NeedsAccess();
 
-		app.MapGet("/api/panel", (Owners owners, SteamAccounts accounts, Database database, Appeals appeals, AppealAddress address) => new { owners = owners.All, language = database.Language, appeals = new { appeals.Rules.IsOn, appeals.Rules.RetryDays, address = address.Text }, accounts = new { accounts.IsOn, accounts.NewDays }, database = new { database.Product, place = database.IsFile ? null : database.Place }, version = typeof(PanelApi).Assembly.GetName().Version?.ToString(3) }).NeedsPanelOwner();
+		app.MapGet("/api/panel", (Owners owners, SteamAccounts accounts, Database database, Appeals appeals, AppealAddress address, StartWithWindows start, PanelCopies copies) => new { owners = owners.All, start = start.IsPossible ? new { start.IsOn } : null, language = database.Language, appeals = new { appeals.Rules.IsOn, appeals.Rules.RetryDays, address = address.Text }, accounts = new { accounts.IsOn, accounts.NewDays }, database = new { database.Product, place = database.IsFile ? null : database.Place, copies = database.IsFile ? new { copies.Folder, last = copies.Last?.ToUnixTimeSeconds(), copies.Problem } : null }, version = typeof(PanelApi).Assembly.GetName().Version?.ToString(3) }).NeedsPanelOwner();
 		app.MapGet("/api/panel/activity", (Database database, long? before) => database.FindActivity(new ActivityFilter(Database.PanelItself, Before: before ?? long.MaxValue))).NeedsPanelOwner();
+		app.MapGet("/api/panel/report", (ProblemReport report) => new { text = report.Write() }).NeedsPanelOwner();
+		app.MapGet("/api/panel/debug", async (string? server, DebugLogs logs, ServerList servers, CancellationToken cancel) =>
+		{
+			// One server, or all of them.
+			if (server is not null && servers.Find(server) is null) return Results.NotFound(new Problem($"That server isn't in this panel any more."));
+			var (name, zip) = await logs.MakeAsync(server is null ? servers.All : [servers.Find(server)!], cancel);
+			return Results.File(zip, "application/zip", name);
+		}).NeedsPanelOwner();
+		app.MapPost("/api/page-error", (PageErrors.Mistake mistake, PageErrors errors) =>
+		{
+			errors.Note(mistake);
+			return Results.NoContent();
+		}).NeedsAccess();
 		app.MapPost("/api/panel/accounts", (AccountsRequest request, SteamAccounts accounts, CurrentUser user, Database database) =>
 		{
 			if (request.NewDays is < 0 or > 3650) return Bad($"Use a number of days from 0 to 3650.");
@@ -68,6 +83,14 @@ public static class PanelApi
 			if (!Texts.IsKnown(request.Language)) return Bad($"Boxkeeper doesn't have that language.");
 			database.SetSetting(Settings.Language, request.Language);
 			database.AddPanelActivity(Database.PanelItself, "panel.language", user.Actor, $"{user.Name} changed the language of this log.");
+			return Results.NoContent();
+		}).NeedsPanelOwner();
+		app.MapPost("/api/panel/start", (StartRequest request, StartWithWindows start, CurrentUser user, Database database) =>
+		{
+			if (!start.IsPossible) return Bad($"This panel doesn't run in a window on Windows.");
+			if (start.Use(request.IsOn) is { } problem) return Results.Conflict(new Problem(problem));
+			database.AddPanelActivity(Database.PanelItself, "panel.start", user.Actor, request.IsOn
+				? (Text)$"{user.Name} chose that the panel starts with Windows." : $"{user.Name} chose that the panel doesn't start with Windows.");
 			return Results.NoContent();
 		}).NeedsPanelOwner();
 		app.MapGet("/api/panel/update", UpdateState).NeedsPanelOwner();

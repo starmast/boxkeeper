@@ -13,6 +13,7 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	double _nextSnapshot;
 	double _nextTidy;
 	string _lastError;
+	bool _isNoted;
 	readonly Dictionary<string, long> _refused = new();
 
 	// Keep this to Listen only. An error thrown here stops the whole game from starting.
@@ -29,43 +30,44 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 		_nextPoll = RealTime.NowDouble + 0.25;
 		if ( Networking.IsActive && !Networking.IsHost ) return;
 		Work();
-		if ( Ready ) Attempt( _server.Modules.Tick ); // Last, because one that never comes back ends the tick.
+		if ( Ready ) Attempt( "running the modules", _server.Modules.Tick ); // Last, because one that never comes back ends the tick.
 	}
 
 	void Work()
 	{
-
-		if ( !Ready && !Attempt( Start ) )
+		if ( !Ready && !Attempt( "starting", Start ) )
 		{
 			// Less often, because each try reads the saved lists again.
 			_nextPoll = RealTime.NowDouble + 2;
-			Attempt( WriteProblem );
+			Attempt( "telling the panel why", WriteProblem );
+			Attempt( "writing the debug file", () => BoxkeeperDebug.SaveIfNeeded( null ) );
 			return;
 		}
 
-		Attempt( ReadInbox );
-		Attempt( _server.Players.HoldFrozen );
-		Attempt( LetOut );
-		Attempt( _server.HoldJailed );
-		Attempt( _server.Players.EndWatching );
-		Attempt( _server.Players.EndVanishing );
+		Attempt( "reading the inbox", ReadInbox );
+		Attempt( "holding frozen players", _server.Players.HoldFrozen );
+		Attempt( "ending jail times", LetOut );
+		Attempt( "holding jailed players", _server.HoldJailed );
+		Attempt( "looking after spectators", _server.Players.EndWatching );
+		Attempt( "looking after vanished staff", _server.Players.EndVanishing );
 		if ( RealTime.NowDouble >= _nextTidy )
 		{
 			_nextTidy = RealTime.NowDouble + 15;
-			Attempt( Tidy );
+			Attempt( "tidying up", Tidy );
 		}
 
 		// Save before telling the panel, so it never hears about a ban that isn't stored yet.
-		Attempt( _server.Save );
-		Attempt( CleanUp );
+		Attempt( "saving the lists", _server.Save );
+		Attempt( "deleting old logs", CleanUp );
 		var before = _server.Bridge.Seq;
 		var news = _server.Bridge.News;
-		Attempt( _server.Bridge.Flush );
+		Attempt( "writing events", _server.Bridge.Flush );
+		Attempt( "writing the debug file", () => BoxkeeperDebug.SaveIfNeeded( _server ) );
 
 		if ( RealTime.NowDouble < _nextSnapshot && _server.Bridge.Seq == before ) return;
 		_nextSnapshot = RealTime.NowDouble + 2;
-		Attempt( _server.SaveAbout );
-		if ( !Attempt( WriteSnapshot ) || _server.Bridge.News == news ) return;
+		Attempt( "describing the server", _server.SaveAbout );
+		if ( !Attempt( "writing the snapshot", WriteSnapshot ) || _server.Bridge.News == news ) return;
 
 		// A panel that follows the console through a host reads the files when it sees this. Hosts write each look at a file in their own log, so
 		// chat and the like don't count as news. It carries no data, so a player who manages to print the same line only causes a look.
@@ -73,7 +75,8 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	}
 
 	/// <summary>Runs one step. An error is logged once instead of four times a second, and never stops the other steps.</summary>
-	bool Attempt( Action step )
+	/// <param name="what">What the step is for. A script can't find out where in it an error happened.</param>
+	bool Attempt( string what, Action step )
 	{
 		try
 		{
@@ -82,7 +85,7 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 		}
 		catch ( Exception e )
 		{
-			if ( _lastError != e.Message ) Log.Error( "[Boxkeeper] " + e.Message );
+			BoxkeeperDebug.Error( e.Message + " (while " + what + ")" );
 			_lastError = e.Message;
 			return false;
 		}
@@ -91,6 +94,8 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	void Start()
 	{
 		BoxkeeperStore.CreateFolders();
+		if ( !_isNoted ) BoxkeeperDebug.Start(); // Only once, because this is tried again and again when something is wrong.
+		_isNoted = true;
 		BoxkeeperStore.RefuseNewer();
 		_server = new BoxkeeperServer();
 		_server.Bridge.Emit( new BoxkeeperEvent { Type = "addon.start", Message = BoxkeeperSay.It( "The server started with Boxkeeper {0}.", Version ) } );
@@ -194,8 +199,12 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	void Component.INetworkListener.OnConnected( Connection player )
 	{
 		BoxkeeperPlayers.LookAgain();
-		if ( !Networking.IsHost || (!Ready && !Attempt( Start )) ) return;
+		if ( !Networking.IsHost || (!Ready && !Attempt( "starting", Start )) ) return;
+		Attempt( "looking at who joins", () => LookAt( player ) );
+	}
 
+	void LookAt( Connection player )
+	{
 		var id = player.SteamId.ToString();
 		var ban = _server.Bans.Find( id );
 		if ( ban != null )
@@ -241,14 +250,18 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	{
 		BoxkeeperPlayers.LookAgain();
 		if ( !Networking.IsHost || !Ready ) return;
-		_server.Visits.Joined( player );
-		_server.Modules.Joined( player );
+		Attempt( "noting who joined", () => _server.Visits.Joined( player ) );
+		Attempt( "telling the modules who joined", () => _server.Modules.Joined( player ) );
 	}
 
 	void Component.INetworkListener.OnDisconnected( Connection player )
 	{
 		BoxkeeperPlayers.LookAgain();
-		if ( !Networking.IsHost || !Ready ) return;
+		if ( Networking.IsHost && Ready ) Attempt( "noting who left", () => Left( player ) );
+	}
+
+	void Left( Connection player )
+	{
 		var id = player.SteamId.ToString();
 		_server.Players.Left( id );
 		BoxkeeperMenuServer.Forget( player );
@@ -260,8 +273,11 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	void IChatEvent.OnChatMessage( ChatMessageEvent e )
 	{
 		// Notices such as "Sam joined" have no sender but contain a name the player chose, so they are never commands.
-		if ( !Ready || !Networking.IsHost || e.Sender == null ) return;
+		if ( Ready && Networking.IsHost && e.Sender != null ) Attempt( "reading a chat message", () => Heard( e ) );
+	}
 
+	void Heard( ChatMessageEvent e )
+	{
 		if ( e.Message.StartsWith( "!" ) )
 		{
 			var result = _chat.Run( BoxkeeperActor.From( e.Sender ), e.Message );
@@ -292,7 +308,11 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 
 	void Component.IDamageable.IEvents.OnDied( Component.IDamageable.DeathEvent e )
 	{
-		if ( !Ready || !Networking.IsHost || !_server.Settings.Logs( "kills" ) ) return;
+		if ( Ready && Networking.IsHost && _server.Settings.Logs( "kills" ) ) Attempt( "noting who died", () => Died( e ) );
+	}
+
+	void Died( Component.IDamageable.DeathEvent e )
+	{
 		var victim = BoxkeeperPlayers.PlayerOf( e.Victim );
 		var killer = BoxkeeperPlayers.PlayerOf( e.DamageInfo?.Attacker );
 		if ( victim == null || killer == null || victim == killer ) return;

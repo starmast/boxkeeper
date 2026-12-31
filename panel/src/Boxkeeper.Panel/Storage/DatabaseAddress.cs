@@ -17,6 +17,9 @@ public sealed record DatabaseAddress(DatabaseKind Kind, string Connection, strin
 	/// <summary>What tells this database from others. The user isn't part of it, because the data is the same for each of them.</summary>
 	public string Name { get; private init; } = "the panel's own file";
 
+	/// <summary>Whom the panel signs in as there.</summary>
+	public string User { get; private init; } = "";
+
 	/// <summary>Hosts often allow only a few connections. The panel writes one thing at a time, so it doesn't need many.</summary>
 	private const int Connections = 10;
 
@@ -84,7 +87,7 @@ public sealed record DatabaseAddress(DatabaseKind Kind, string Connection, strin
 			mySql.ConnectionReset = false;
 		}
 		var port = uri.Port > 0 ? uri.Port : kind == DatabaseKind.Postgres ? 5432 : 3306;
-		return new DatabaseAddress(kind, options.ConnectionString, uri.Host, IsFar(host) && !IsChecked(options)) { Name = $"{kind} {uri.Host.ToLowerInvariant()}:{port}/{Uri.UnescapeDataString(name)}" };
+		return new DatabaseAddress(kind, options.ConnectionString, uri.Host, IsFar(host) && !IsChecked(options)) { Name = $"{kind} {uri.Host.ToLowerInvariant()}:{port}/{Uri.UnescapeDataString(name)}", User = login[0] };
 	}
 
 	/// <summary>Takes over an option. The two databases have their own words for the ones about encryption, and people know them from other programs.</summary>

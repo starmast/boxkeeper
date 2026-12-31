@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, get } from './api'
 
 export type ConsoleLine = { id: number; at: number; text: string }
@@ -75,28 +75,58 @@ export function useLiveConnection(server: string | null, onLostAccess: () => voi
   return useMemo(() => ({ connected, versions, listen, lostAccess }), [connected, versions, listen, lostAccess])
 }
 
-/** Loads something, and loads it again when one of its parts changes. */
+function onShownOrHidden(tell: () => void) {
+  document.addEventListener('visibilitychange', tell)
+  return () => document.removeEventListener('visibilitychange', tell)
+}
+
+/** How long to wait for an answer before asking again, in case it never comes. */
+const patience = 20_000
+
+/**
+ * Loads something, and loads it again when one of its parts changes. Only asks for the same thing again when the last answer is there, and not while
+ * nobody can see the page. Once it is shown again, it catches up.
+ */
 export function useData<T>(path: string | null, ...parts: Part[]) {
   const { versions, lostAccess } = useContext(LiveContext)
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path: null })
   const [again, setAgain] = useState(0)
-  const version = ['all', ...parts].reduce((sum, part) => sum + (versions[part] ?? 0), 0)
+  const isShown = useSyncExternalStore(onShownOrHidden, () => document.visibilityState !== 'hidden')
+  const last = useRef<{ path: string; version: number; at: number; isDone: boolean } | null>(null)
+  const version = ['all', ...parts].reduce((sum, part) => sum + (versions[part] ?? 0), again)
 
+  // An answer changes the state, so this also runs after each one, and sees whether something changed in the meantime.
   useEffect(() => {
-    if (!path) return
-    let current = true
+    if (!path) {
+      last.current = null
+      return
+    }
+    const before = last.current
+    if (before?.path === path && (before.version === version || !isShown || (!before.isDone && Date.now() - before.at < patience))) return
+
+    const mine = { path, version, at: Date.now(), isDone: false }
+    last.current = mine
+    const isWanted = () => {
+      mine.isDone = true
+      return last.current === mine
+    }
     get<T>(path).then(
-      (data) => current && setState({ path, data }),
+      (data) => isWanted() && setState({ path, data }),
       (e: ApiError) => {
-        if (!current) return
+        if (!isWanted()) return
         if (e.status === 401) lostAccess()
         setState((old) => ({ path, data: old.path === path ? old.data : undefined, error: e.message }))
       },
     )
-    return () => {
-      current = false
-    }
-  }, [path, version, again, lostAccess])
+  }, [path, version, isShown, state, lostAccess])
+
+  // Nobody waits for the answer once this is gone.
+  useEffect(
+    () => () => {
+      last.current = null
+    },
+    [],
+  )
 
   const reload = useCallback(() => setAgain((n) => n + 1), [])
   const fits = state.path === path

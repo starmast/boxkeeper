@@ -12,7 +12,8 @@ gamemode has its own, such as `data/facepunch/sandbox/boxkeeper/`. The folder wi
 | `state/bans.msg`, `gags.msg`, `mutes.msg`, `jails.msg`, `ranks.msg`, `history.msg`, `reports.msg`, `settings.msg` | addon | panel | The full current list. A panel must hide a report from the person it is about, as the addon does |
 | `state/shared.msg` | addon | addon | The ranks and staff that the panel sent for several servers, as `ranks.msg` has them. They come on top of the server's own |
 | `state/earned.msg` | addon | addon | Who has a rank for the time they played, from the panel |
-| `state/*.bak`, `state/handled.msg`, `state/computers.msg`, `state/friends.msg`, `state/module-*.msg` | addon | addon | Private to the addon |
+| `state/*.bak`, `state/handled.msg`, `state/computers.msg`, `state/friends.msg`, `state/module-*.msg`, `debug.msg` | addon | addon | Private to the addon |
+| `debug.txt` | addon, when something in it broke or someone typed `!debug` | panel, for the debug logs | What the addon knows about itself, for people to read. An ordinary text file without the frame below, and nothing may rely on what it looks like |
 | `modules/<id>/module.json`, `module.csx` | panel, or the owner | addon, and the panel for the list | [Modules](../docs/modules.md). These two are ordinary files without the frame below |
 
 Every file has one writer. The addon owns all of this data. The panel only asks for changes. After it changed something in `modules/`, it sends

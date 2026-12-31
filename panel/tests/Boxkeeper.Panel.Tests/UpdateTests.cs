@@ -348,6 +348,9 @@ public sealed class UpdateTests : IDisposable
 		// The password is only forgotten once.
 		Assert.Equal([$"99.0.0 --ResetPassword true --Data {data}", $"99.0.0 --ResetPassword true --Data {data} --OpenBrowser false --ResetPassword false"], Log(data));
 		Assert.False(running.IsCompleted);
+
+		// So that a later version knows which program the owner starts.
+		Assert.Equal($"{Environment.ProcessPath} {Versions.Own}", File.ReadAllText(Path.Combine(data, "program", "99.0.0", "launcher")));
 		launcher.Stop();
 		Assert.Equal(5, await running.WaitAsync(TimeSpan.FromSeconds(10))); // It had time to close by itself.
 	}

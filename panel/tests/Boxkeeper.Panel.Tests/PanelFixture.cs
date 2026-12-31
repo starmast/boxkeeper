@@ -47,6 +47,12 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 	/// <summary>Where the panel looks for new versions of itself.</summary>
 	public string Updates { get; init; } = "off";
 
+	/// <summary>How long the panel waits for things, if not the short times that suit most tests.</summary>
+	public Patience? Waits { get; init; }
+
+	/// <summary>What stands in for the part of Windows that starts programs.</summary>
+	public StartWithWindows? Start { get; init; }
+
 	/// <summary>Whether the panel wanted to close and start again.</summary>
 	public bool Restarted => ((NoRestart)Services.GetRequiredService<Restarting>()).Asked;
 
@@ -107,7 +113,7 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 		builder.ConfigureLogging(logging => logging.AddProvider(_log).AddFilter<PanelLog>("Boxkeeper", LogLevel.Debug).AddFilter<PanelLog>("Microsoft", LogLevel.Warning));
 		builder.ConfigureTestServices(services =>
 		{
-			services.AddSingleton(new Patience
+			services.AddSingleton(Waits ?? new Patience
 			{
 				Poll = TimeSpan.FromMilliseconds(50), Reply = TimeSpan.FromSeconds(2), Start = TimeSpan.FromSeconds(4),
 				Heartbeat = TimeSpan.FromSeconds(3), Event = TimeSpan.FromMilliseconds(500), AfterCrash = TimeSpan.FromMilliseconds(100),
@@ -116,9 +122,10 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 				HostConsole = TimeSpan.FromMilliseconds(50), Trouble = TimeSpan.FromMilliseconds(400), Refused = TimeSpan.FromSeconds(1),
 				Sample = TimeSpan.FromMilliseconds(50), SteamProfile = TimeSpan.Zero, SteamBusy = TimeSpan.FromMilliseconds(20),
 				Sharing = TimeSpan.FromMilliseconds(50), Playtime = TimeSpan.FromMilliseconds(100), SharingAgain = TimeSpan.FromMilliseconds(500),
-				UpdateLook = TimeSpan.FromMilliseconds(100), GameVersions = TimeSpan.FromMilliseconds(200), Quiet = TimeSpan.FromMilliseconds(500),
+				UpdateLook = TimeSpan.FromMilliseconds(100), Upkeep = TimeSpan.FromMilliseconds(100), GameVersions = TimeSpan.FromMilliseconds(200), Quiet = TimeSpan.FromMilliseconds(500),
 			});
 			services.AddSingleton<Restarting, NoRestart>();
+			if (Start is not null) services.AddSingleton(Start);
 			services.AddSingleton<TimeProvider>(Clock);
 			services.AddHttpClient<SteamSignIn>().ConfigurePrimaryHttpMessageHandler(() => Steam);
 			foreach (var name in new[] { "steam", "discord", "downloads" }) services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => Internet);

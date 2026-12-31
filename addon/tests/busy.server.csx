@@ -72,6 +72,7 @@ public static class BoxkeeperBusyTest
 		Time( "find what ended", () => { s.Bans.TakeEnded(); s.Gags.TakeEnded(); s.Mutes.TakeEnded(); s.Jails.TakeEnded(); s.Ranks.TakeEnded(); } );
 		Time( "what this server can do", () => JsonSerializer.Serialize( BoxkeeperAbout.Describe( s ), BoxkeeperStore.Options ) );
 		Time( "find a connection, for everyone", () => { foreach ( var id in players ) BoxkeeperPlayers.Online( id ); } );
+		FindBodies( Time );
 		Time( "remember a computer", () => s.Visits.Remember( Id( 5 ), "Player number 5", Computer( 5 ) ) );
 		Time( "a chat message", () => s.WhyNotWrite( Id( 5 ), "does anyone want to build a bridge with me?" ) );
 		Save( "bans", s.Bans.File() );
@@ -83,5 +84,25 @@ public static class BoxkeeperBusyTest
 		foreach ( var page in new[] { "players", "reports", "bans", "log", "settings", "players:" + Id( 5 ) } ) Page( page, "76561197960265721" );
 		foreach ( var end in new[] { ".msg", ".bak" } ) FileSystem.Data.DeleteFile( BoxkeeperStore.Root + "/state/busytest" + end );
 		return slow;
+	}
+
+	/// <summary>
+	/// Looks for the character of everyone who plays, as the AFK module does each second. The only connection is the server's own. It has no character here,
+	/// so each time is as long as for the last one in the list.
+	/// </summary>
+	static void FindBodies( Action<string, Action> time )
+	{
+		var me = Connection.Local;
+		if ( me == null ) return;
+		var bodies = new List<GameObject>();
+		for ( var i = 0; i < Players; i++ )
+		{
+			var body = new GameObject( true, "body" );
+			body.WorldPosition = new Vector3( i * 100, 0, 12000 );
+			body.AddComponent<PlayerController>();
+			bodies.Add( body );
+		}
+		time( "find a body, for everyone", () => { for ( var i = 0; i < Players; i++ ) BoxkeeperPlayers.Body( me ); } );
+		foreach ( var body in bodies ) body.Destroy();
 	}
 }

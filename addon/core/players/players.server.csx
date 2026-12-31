@@ -22,6 +22,7 @@ public sealed class BoxkeeperPlayers
 	string _vanishedOn;
 
 	static readonly BoxkeeperHere Here = new();
+	static readonly BoxkeeperBodies Bodies = new();
 
 	/// <summary>Someone who is on the server, or null. Asked many times for everyone who plays, so it doesn't go through all of them each time.</summary>
 	public static Connection Online( string steamId )
@@ -40,9 +41,25 @@ public sealed class BoxkeeperPlayers
 	/// <summary>Has to be called when someone comes or goes, because the number of players can still be the same.</summary>
 	public static void LookAgain() => Here.Players = null;
 
-	/// <summary>The player's character, or null while they are dead or the gamemode doesn't use the engine's controller.</summary>
-	public static PlayerController Body( Connection player ) =>
-		Game.ActiveScene.GetAllComponents<PlayerController>().FirstOrDefault( p => p.Network.Owner == player );
+	/// <summary>
+	/// The player's character, or null while they are dead or the gamemode doesn't use the engine's controller. Modules ask this for everyone who plays, so
+	/// it goes through all characters once for all of them. What it knows is 10 milliseconds old at most, which is less than a tick.
+	/// </summary>
+	public static PlayerController Body( Connection player )
+	{
+		if ( player == null ) return null;
+		if ( Bodies.Players == null || RealTime.NowDouble - Bodies.At > 0.01 )
+		{
+			Bodies.Players = new Dictionary<Guid, PlayerController>();
+			foreach ( var body in Game.ActiveScene.GetAllComponents<PlayerController>() )
+			{
+				var owner = body.Network.Owner;
+				if ( owner != null ) Bodies.Players.TryAdd( owner.Id, body );
+			}
+			Bodies.At = RealTime.NowDouble;
+		}
+		return Bodies.Players.TryGetValue( player.Id, out var found ) && found.IsValid() ? found : null;
+	}
 
 	static Component.IDamageable Life( PlayerController body ) => body.GameObject.Components.Get<Component.IDamageable>( FindMode.EverythingInSelfAndDescendants );
 
@@ -284,6 +301,13 @@ public sealed class BoxkeeperPlayers
 	/// <summary>Whose character this is, or null when it is anything else.</summary>
 	public static Connection PlayerOf( GameObject body ) =>
 		body.IsValid() && body.Root.Components.Get<PlayerController>( FindMode.EverythingInSelfAndDescendants ).IsValid() ? body.Root.Network.Owner : null;
+}
+
+/// <summary>Everyone's character, by the ID of their connection.</summary>
+public sealed class BoxkeeperBodies
+{
+	public Dictionary<Guid, PlayerController> Players { get; set; }
+	public double At { get; set; }
 }
 
 /// <summary>Who is on the server, by Steam ID.</summary>

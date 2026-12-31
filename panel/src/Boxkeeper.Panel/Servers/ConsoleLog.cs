@@ -18,7 +18,7 @@ public sealed partial class ConsoleLog(Func<IEnumerable<string>> secrets)
 	public event Action<ConsoleLine>? Added;
 
 	// The server prints these in plain text when someone asks for the setting or searches for it.
-	[GeneratedRegex(@"\b(sv_password|net_game_server_token|^\s*password)\b([""\s:=]+)[^\s""]+", RegexOptions.IgnoreCase)]
+	[GeneratedRegex(@"\b(sv_password|net_game_server_token|^[ \t]*password)\b([""\s:=]+)[^\s""]+", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
 	private static partial Regex SecretSetting { get; }
 
 	// Colours, window titles and other things meant for a terminal.
@@ -32,8 +32,11 @@ public sealed partial class ConsoleLog(Func<IEnumerable<string>> secrets)
 	{
 		// Very short passwords would blank out half the console. The pattern still catches those.
 		foreach (var secret in secrets().Where(s => s.Length >= 4)) text = text.Replace(secret, Hidden, StringComparison.Ordinal);
-		return SecretSetting.Replace(text, "$1$2" + Hidden);
+		return HideSettings(text);
 	}
+
+	/// <summary>Takes out what follows the name of a secret setting, also when nobody knows what the secret is.</summary>
+	public static string HideSettings(string text) => SecretSetting.Replace(text, "$1$2" + Hidden);
 
 	public void Add(string text)
 	{

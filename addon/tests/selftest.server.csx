@@ -27,6 +27,8 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 		Section( "frame", Frame );
 		Section( "samples", Samples );
 		Section( "saved files", SavedFiles );
+		Section( "debug file", DebugFile );
+		Section( "lists from older versions", Baselines );
 		Section( "events", Events );
 		Section( "text", Text );
 		Section( "ranks", Ranks );
@@ -181,6 +183,90 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 		}
 	}
 
+	/// <summary>What the owner can add to a bug report, also after a crash.</summary>
+	void DebugFile()
+	{
+		const string Path = "boxkeeper/debug.txt", Memory = "boxkeeper/debug.msg";
+		var real = FileSystem.Data.FileExists( Memory ) ? BoxkeeperStore.ReadBytes( Memory ) : null;
+		try
+		{
+			Check( "it is there without anyone asking", FileSystem.Data.FileExists( Path ) && FileSystem.Data.ReadAllText( Path ).Contains( "Boxkeeper: " + BoxkeeperHost.Version ) );
+			if ( real != null ) FileSystem.Data.DeleteFile( Memory );
+
+			var s = Make();
+			var log = new BoxkeeperDebugLog();
+			Check( "a problem from before the start", log.Add( "Too early" ) );
+			log.Start();
+			Check( "a new problem is said", log.Add( "Something broke for " + Player + " at 203.0.113.7, see https://example.com/x?y=1" ) );
+			Check( "the same one isn't said again", !log.Add( "Something broke for " + Player + " at 203.0.113.7, see https://example.com/x?y=1" ) );
+			log.SaveIfNeeded( s );
+			var text = FileSystem.Data.ReadAllText( Path );
+			Check( "both are written down", text.Contains( "Too early" ) && text.Contains( "Something broke for [Steam ID] at [IP], see [address] (2 times since " ) );
+			Check( "the modules, settings and lists", text.Contains( "Modules:\n- " ) && text.Contains( "- whitelist: " ) && text.Contains( "Saved files:\n- " ) && !text.Contains( "unknown, because of" ) );
+
+			Check( "an address for appeals", s.Settings.Change( "appeal", "discord.gg/abc" ) == null && !log.Text( s ).Contains( "discord.gg" ) && log.Text( s ).Contains( "- appeal: (set)" ) );
+			s.Bridge.Emit( new BoxkeeperEvent { Type = "ban.add", SteamId = Player, Name = "Sam", Message = "Alex banned Sam for spam." } );
+			Check( "what happened, but not to whom", log.Text( s ).Contains( "  ban.add" ) && !log.Text( s ).Contains( "Sam" ) );
+
+			FileSystem.Data.DeleteFile( Path );
+			log.SaveIfNeeded( s );
+			Check( "nothing new isn't written", !FileSystem.Data.FileExists( Path ) );
+
+			// The next start of the server, on which Boxkeeper itself doesn't come up. The last run went on for a while.
+			BoxkeeperStore.Write( "snapshot.msg", JsonSerializer.Serialize( new BoxkeeperSnapshot { At = BoxkeeperStore.Now() + 95 }, BoxkeeperStore.Options ) );
+			var next = new BoxkeeperDebugLog();
+			next.Start();
+			next.Add( "The saved data comes from a newer version" );
+			next.SaveIfNeeded( null );
+			text = FileSystem.Data.ReadAllText( Path );
+			Check( "the last run's problems", text.Contains( "Something broke for [Steam ID]" ) && text.Contains( "comes from a newer version" ) && text.Contains( "Boxkeeper couldn't start" ) );
+			Check( "both starts", text.Split( "\n" ).Count( l => l.Contains( "Boxkeeper " + BoxkeeperHost.Version + ", " + Game.Ident ) ) == 2 && text.Contains( ", last sign of life after 9" ) && text.Contains( ", running for " ) );
+
+			for ( var i = 0; i < 50; i++ ) next.Add( "Problem " + i );
+			Check( "it stays small", next.Text( null ).Split( "\n" ).Count( l => l.Contains( "  Problem " ) ) == 30 );
+
+			FileSystem.Data.WriteAllText( Memory, "BOXKEEPER1 json 00\n{" );
+			var damaged = new BoxkeeperDebugLog();
+			damaged.Start();
+			Check( "a damaged one", damaged.Text( null ).Contains( "What went wrong lately:\n- none" ) );
+
+			var answer = s.Commands.Run( new BoxkeeperCommand { Actor = User( Owner ), Type = "debug", Args = new BoxkeeperArgs() } );
+			Check( "the command says where", answer.Ok && answer.Message.Contains( "data/" + Game.Ident.Replace( '.', '/' ) + "/" + Path ) );
+			Check( "only for who may change settings", !s.Commands.Run( new BoxkeeperCommand { Actor = User( Player ), Type = "debug", Args = new BoxkeeperArgs() } ).Ok );
+			Check( "the menu has it", BoxkeeperViews.Menu( s, User( Owner ), "settings" ).Table.Buttons.Any( b => b.Request.Type == "debug" ) );
+		}
+		finally
+		{
+			if ( real != null ) FileSystem.Data.WriteAllBytes( Memory, real );
+		}
+	}
+
+	/// <summary>Everyone who updates brings their lists along.</summary>
+	void Baselines()
+	{
+		BoxkeeperBaselineTest.With( null, () =>
+		{
+			BoxkeeperBaselineTest.Use( new BoxkeeperServer(), 0 );
+			BoxkeeperBaselineTest.Keep();
+		} );
+		foreach ( var version in BoxkeeperBaselineTest.Versions() )
+			BoxkeeperBaselineTest.With( version, () =>
+			{
+				string Id( int i ) => BoxkeeperBaselineTest.Id( 0, i );
+				var s = new BoxkeeperServer();
+				Check( version + ": every list can be read", BoxkeeperStore.Lost.Count == 0 );
+				Check( version + ": punishments", s.Bans.Find( Id( 1 ) ) != null && s.Bans.Find( Id( 2 ) ) != null && s.Bans.Find( Id( 3 ) ) == null && s.Bans.Find( Id( 4 ) ).Locked && s.Jails.Find( Id( 1 ) ) != null );
+				Check( version + ": ranks", s.Ranks.Of( Id( 0 ) ).Id == "moderator" && s.Ranks.Of( Id( 5 ) ).Id == "admin" && s.Ranks.Of( Id( 6 ) ).Id == "team" && s.Ranks.Of( Id( 7 ) ).Id == "regular" );
+				Check( version + ": settings", s.Settings.Whitelist && s.Settings.IsAllowed( Id( 8 ) ) && s.Settings.MenuKey == "F9" );
+				Check( version + ": what a module kept", new BoxkeeperModule( s, "example", "example." ).Load() == "Kept \"text\"" );
+
+				BoxkeeperBaselineTest.Use( s, 1 );
+				var missing = BoxkeeperBaselineTest.Missing( version );
+				Check( version + ": all of it is still there, but not: " + string.Join( ", ", missing ), missing.Count == 0 );
+				Check( version + ": what was added too", new BoxkeeperServer().Bans.Find( BoxkeeperBaselineTest.Id( 1, 1 ) ) != null );
+			} );
+	}
+
 	void Events()
 	{
 		var bridge = new BoxkeeperBridge();
@@ -305,6 +391,12 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 
 		s.Bans.Add( new BoxkeeperPunishment { SteamId = Player, Name = "P", Reason = "x", At = 1, Until = 2 } );
 		Check( "ended ban", s.Bans.Find( Player ) == null && s.Bans.TakeEnded().Count == 1 );
+		void Until( string id, int seconds ) => s.Bans.Add( new BoxkeeperPunishment { SteamId = id, Name = "P", Reason = "x", At = 1, Until = BoxkeeperStore.Now() + seconds } );
+		Until( Stranger, 5000 );
+		Check( "nothing ended yet", s.Bans.TakeEnded().Count == 0 && s.Bans.TakeEnded().Count == 0 );
+		Until( Player, -1 );
+		Check( "the first one that ends", s.Bans.TakeEnded().Single().SteamId == Player && s.Bans.Find( Stranger ) != null );
+		s.Bans.Remove( Stranger );
 		Check( "notice", BoxkeeperPunishments.BanNotice( new BoxkeeperPunishment { Reason = new string( 'x', 200 ) }, null ).StartsWith( "Banned for good" ) );
 
 		Check( "gag", Do( s, User( Mod ), "gag", Player, 10, "x" ).Ok && s.Flags( Player ).Contains( "gagged" ) );

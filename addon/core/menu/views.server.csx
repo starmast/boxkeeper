@@ -263,6 +263,7 @@ public static class BoxkeeperViews
 			row.Buttons.Add( change );
 			table.Rows.Add( row );
 		}
+		table.Buttons.Add( Button( "Debug file", "bug_report", "debug", null, null ) );
 		return table;
 	}
 

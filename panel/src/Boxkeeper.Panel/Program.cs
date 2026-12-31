@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Reflection;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
@@ -27,6 +29,10 @@ if (typeof(Program).Assembly.GetManifestResourceInfo("Microsoft.Extensions.FileP
 }
 builder.Configuration.AddEnvironmentVariables("BOXKEEPER_").AddCommandLine(args);
 
+// Set when Windows starts the panel after signing in. Nobody is waiting for the page then.
+var isMinimized = builder.Configuration.GetValue("Minimized", false);
+if (isMinimized && !Launcher.IsChild && OperatingSystem.IsWindows()) StartWithWindows.Minimize();
+
 // Only this computer can reach the panel unless the owner chooses another address.
 var url = builder.Configuration["Url"] ?? "http://127.0.0.1:40125";
 var data = Path.GetFullPath(builder.Configuration["Data"] ?? Path.Combine(home, "boxkeeper-data"));
@@ -52,15 +58,34 @@ try
 catch (Exception e) when (e is UnauthorizedAccessException or IOException)
 {
 	Console.Error.WriteLine($"Boxkeeper can't write to {data}: {e.Message} Move the program to a folder of your own, or start it with --Data <folder>.");
-	return 1;
+	return OwnWindow.Closing(1);
 }
 // The keys to the saved passwords are in here. Windows ties them to the account, but elsewhere only this keeps other accounts out.
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(data, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
+var log = new FileLog(data);
+builder.Logging.AddProvider(log);
+
+// For when the panel doesn't start any more. It only writes a file, so it does as little as possible of what the panel does.
+if (builder.Configuration.GetValue("DebugLogs", false) || args.LastOrDefault()?.Equals("--DebugLogs", StringComparison.OrdinalIgnoreCase) is true)
+{
+	DatabaseAddress? hidden = null;
+	try { hidden = DatabaseAddress.Chosen(new ConfigurationBuilder().AddEnvironmentVariables("BOXKEEPER_").AddCommandLine(args).Build(), data); }
+	catch (DatabaseRefusedException) { } // It can't be read, and then nothing repeats it either.
+	var file = await DebugLogs.WriteWithoutPanelAsync(data, builder.Configuration["Backups"] ?? Path.Combine(data, "backups"), hidden, log);
+	Console.WriteLine($"The logs are in {file}. Look through them, then add that file to your bug report. Nothing was sent anywhere.");
+	return 0;
+}
+var crashes = new CrashLog(log);
+
+// If the panel can't start, that is said below, in one sentence instead of forty lines.
+builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", level => crashes.HasStarted && level >= LogLevel.Information);
+log.Write(LogLevel.Information, "Boxkeeper", $"Boxkeeper {Versions.Own} starts{(Launcher.IsChild ? $", from {Launcher.InstalledVersion}" : "")}.");
+
 // After an update, the program that the owner installed only starts the newest version.
 var versions = new Versions(data);
-var launcher = new Launcher(versions, data, args);
-if (!Launcher.IsChild && versions.Newest() is not null) return await launcher.RunAsync(isRestart: false);
+var launcher = new Launcher(versions, data, args) { Log = log };
+if (!Launcher.IsChild && versions.Newest() is not null) return OwnWindow.Closing(await launcher.RunAsync(isRestart: false));
 
 var keys = builder.Services.AddDataProtection().SetApplicationName("Boxkeeper").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(data, "keys")));
 if (OperatingSystem.IsWindows()) keys.ProtectKeysWithDpapi();
@@ -75,14 +100,17 @@ try
 {
 	var chosen = DatabaseAddress.Chosen(options, data);
 	isExposed = chosen is { IsExposed: true };
-	database = new DatabaseOpening(data, Console.WriteLine, stopping.Token).Open(chosen, DatabaseAddress.Source(options));
+	database = new DatabaseOpening(data, Say, stopping.Token).Open(chosen, DatabaseAddress.Source(options));
 }
 catch (DatabaseRefusedException e)
 {
 	Console.Error.WriteLine($"Boxkeeper didn't start. {e.Message}");
+	Console.Error.WriteLine(CrashLog.Hint);
+	log.Write(LogLevel.Error, "Boxkeeper", $"The panel didn't start. {e.Message}");
+	crashes.Dispose();
 
 	// A new version of the panel that never had a chance to work isn't a broken one, so the launcher should try it again.
-	return e.IsAway && Launcher.IsChild && !versions.IsConfirmed ? Launcher.Again : 1;
+	return e.IsAway && Launcher.IsChild && !versions.IsConfirmed ? Launcher.Again : OwnWindow.Closing(1);
 }
 catch (OperationCanceledException) { return 0; }
 builder.Services.AddSingleton(database);
@@ -91,7 +119,13 @@ builder.Services.AddSingleton<Patience>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Owners>();
 builder.Services.AddSingleton<ApiKeys>();
-builder.Services.AddSingleton(new Backups(Path.GetFullPath(builder.Configuration["Backups"] ?? Path.Combine(data, "backups"))));
+var backups = Path.GetFullPath(builder.Configuration["Backups"] ?? Path.Combine(data, "backups"));
+builder.Services.AddSingleton(new Backups(backups));
+builder.Services.AddSingleton(s => new PanelCopies(backups, database, s.GetRequiredService<ILogger<PanelCopies>>()));
+builder.Services.AddSingleton(log);
+builder.Services.AddSingleton<ProblemReport>();
+builder.Services.AddSingleton<DebugLogs>();
+builder.Services.AddSingleton<PageErrors>();
 builder.Services.AddSingleton(new SteamCmdOptions { Program = builder.Configuration["SteamCmd"], Folder = Path.Combine(data, "steamcmd") });
 builder.Services.AddSingleton<SteamCmd>();
 builder.Services.AddSingleton<Workshop>();
@@ -102,6 +136,7 @@ builder.Services.AddHostedService(s => s.GetRequiredService<SteamAccounts>());
 builder.Services.AddSingleton(versions);
 builder.Services.AddSingleton(ReleaseSource.Find(builder.Configuration["Updates"], typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "Repository")?.Value));
 builder.Services.AddSingleton<Restarting>();
+builder.Services.AddSingleton(new StartWithWindows(args, Launcher.InstalledProgram, data));
 builder.Services.AddSingleton<PluginLinks>();
 builder.Services.AddSingleton(new PluginAddress(publicUrl));
 builder.Services.AddSingleton(new AppealAddress(publicUrl));
@@ -115,6 +150,7 @@ builder.Services.AddSingleton<SharedLists>();
 builder.Services.AddHostedService(s => s.GetRequiredService<SharedLists>());
 builder.Services.AddSingleton<Appeals>();
 builder.Services.AddHostedService<Samples>();
+builder.Services.AddHostedService<Upkeep>();
 builder.Services.AddSingleton<PanelApi.Following>();
 builder.Services.AddHostedService<GameVersions>();
 builder.Services.AddSingleton<PanelUpdates>();
@@ -139,6 +175,7 @@ builder.Services.AddSingleton<AppealApi.Log>();
 builder.Services.Configure<SteamOptions>(builder.Configuration.GetSection("Steam"));
 builder.Services.AddHttpClient<SteamSignIn>(c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSignInLimit();
+builder.Services.AddCompression();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
 	options.Cookie.Name = "boxkeeper-session";
@@ -171,9 +208,10 @@ if (publicUrl is not null)
 	app.UseForwardedHeaders(proxy);
 }
 app.UseSafeHeaders();
+app.UseResponseCompression();
 app.UseLanguages();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(Delivery.Pages);
 app.UseProblems();
 app.UseForgeryCheck();
 app.UseAuthentication();
@@ -192,32 +230,66 @@ AppealApi.Map(app);
 KeyApi.Map(app);
 PublicApi.Map(app);
 app.Map("/api/{**rest}", () => Results.NotFound(new Problem($"There is nothing at this address.")));
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", Delivery.Pages);
 
+var opensBrowser = builder.Configuration.GetValue("OpenBrowser", isLocal && Environment.UserInteractive && !isMinimized);
 app.Lifetime.ApplicationStarted.Register(() =>
 {
+	crashes.HasStarted = true;
 	versions.Confirm();
 	var address = publicUrl?.ToString().TrimEnd('/') ?? app.Urls.FirstOrDefault() ?? url;
 	if (!isLocal && publicUrl is null) app.Logger.LogWarning("Other computers can reach the panel at {Address}. Put it behind HTTPS before using it over the internet.", address);
 	if (database.GetSetting(Settings.Password) is null)
 	{
 		var code = app.Services.GetRequiredService<SetupCode>().Value;
-		app.Logger.LogInformation("Open {Address} to set up Boxkeeper. Setup code: {Code}", address, code);
+		app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(FileLog.OnlyInWindow).LogInformation("Open {Address} to set up Boxkeeper. Setup code: {Code}", address, code);
 		// After the # so that the code never reaches a server log.
 		address += "/#setup=" + code;
 	}
 	else app.Logger.LogInformation("Boxkeeper is running at {Address}", address);
 
-	if (builder.Configuration.GetValue("OpenBrowser", isLocal && Environment.UserInteractive)) OpenBrowser(address);
+	if (opensBrowser) OpenBrowser(address);
 });
 
 using var whenStopping = stopping.Token.Register(app.Lifetime.StopApplication);
 var restarting = app.Services.GetRequiredService<Restarting>();
 try { await app.RunAsync(); }
+catch (Exception e) when (!crashes.HasStarted && e is IOException { InnerException: AddressInUseException } or SocketException)
+{
+	// Mostly someone opened Boxkeeper twice. Then they want to see its page.
+	if (e is IOException && await IsBoxkeeperAsync(url))
+	{
+		Say($"Boxkeeper already runs at {url}, in another window or as a service."); // not a text
+		if (!opensBrowser) return 1;
+		OpenBrowser(url);
+		return 0;
+	}
+	Console.Error.WriteLine($"Boxkeeper didn't start, because it can't use the address {url}. {(e is IOException ? "Another program uses it" : e.Message.TrimEnd('.'))}. Choose another port, such as with --Url http://127.0.0.1:40126");
+	log.Write(LogLevel.Error, "Boxkeeper", $"The panel didn't start, because it can't use the address {url}. {e.Message}");
+	return OwnWindow.Closing(1);
+}
 finally { database.Release(); }
+log.Write(LogLevel.Information, "Boxkeeper", "The panel closed.");
+crashes.Dispose();
 if (!restarting.IsWanted) return 0;
 if (Launcher.IsChild) return Launcher.Again;
-return await launcher.RunAsync(isRestart: true);
+return OwnWindow.Closing(await launcher.RunAsync(isRestart: true));
+
+void Say(string line)
+{
+	Console.WriteLine(line);
+	log.Write(LogLevel.Information, "Boxkeeper", line);
+}
+
+static async Task<bool> IsBoxkeeperAsync(string address)
+{
+	try
+	{
+		using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+		return (await http.GetStringAsync(address.TrimEnd('/') + "/api/session")).StartsWith("{\"state\":", StringComparison.Ordinal);
+	}
+	catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException) { return false; }
+}
 
 static void OpenBrowser(string address)
 {

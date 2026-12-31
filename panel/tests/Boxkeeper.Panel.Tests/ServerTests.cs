@@ -269,6 +269,27 @@ public sealed class ServerTests : IDisposable
 		Assert.Equal(isGone, game.PermissionsOf(Owner).Count == 0);
 	}
 
+	/// <summary>Such as on a drive that isn't there yet when the computer starts.</summary>
+	[Fact]
+	public async Task A_missing_folder_changes_nothing_that_the_panel_remembers()
+	{
+		await _panel.SetUpAsync();
+		_panel.Addon.Dispose();
+		await using var again = await _panel.RestartAsync();
+		Directory.Move(_panel.ServerFolder, _panel.ServerFolder + "-away");
+		var game = again.Services.GetRequiredService<ServerList>().All[0].Game;
+		await game.RefreshAsync(CancellationToken.None);
+		Assert.NotNull(game.Trouble);
+		Assert.NotEmpty(game.PermissionsOf(Mod));
+		Assert.NotNull(again.Services.GetRequiredService<Database>().Remembered<RankFile>("s001", "ranks"));
+
+		Directory.Move(_panel.ServerFolder + "-away", _panel.ServerFolder);
+		File.Delete(Path.Combine(_panel.AddonFolder, "state", "ranks.msg"));
+		await game.RefreshAsync(CancellationToken.None);
+		Assert.Null(game.Trouble);
+		Assert.Empty(game.PermissionsOf(Mod)); // Now the server has the say again.
+	}
+
 	[Fact]
 	public async Task Runs_of_the_server_stay_in_order()
 	{

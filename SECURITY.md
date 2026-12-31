@@ -33,6 +33,8 @@ Only the newest version gets fixes.
 - **`panel.console` is nearly everything on that server.** Someone with it can get around the ranks. `panel.settings` decides which
   gamemode and Workshop items run. `panel.backups` lets someone download all of the server's data, including staff notes, and go back to
   older ranks. None of the ranks except Owner have these at first.
+- **Debug logs are for posting in public**, so names, Steam IDs, addresses, passwords and chat are taken out. That only works for what Boxkeeper
+  knows. Look through the file first. The panel never sends it anywhere, and only its owners can make it.
 - **Other addons on the same server can reach Boxkeeper's files.** All addons of a gamemode share one data folder, so a harmful one could
   give itself commands or change ranks. Only add Workshop items that you trust. The panel also has no way to notice this.
 - **Whoever controls a rented server controls its ranks.** Your host, or anyone with its password, can make themselves Owner there. That
@@ -56,8 +58,10 @@ Only the newest version gets fixes.
   that share their bans in your panel also have one in common, so that they recognise the same computers. See
   [what is kept and for how long](docs/ban-evasion.md#what-is-kept-and-what-to-tell-players).
 - **The programs aren't signed.** Compare the download with `SHA256SUMS` on the releases page if you want to be sure. The panel does that for
-  its updates, but the list comes from the same place as the download. It shows damage, and doesn't help if someone takes over the project on
-  GitHub. Choose "Tell me" or `--Updates off` if you would rather look at a release first.
+  its updates, and so does the installer for Linux, but the list comes from the same place as the download. It shows damage, and doesn't help if someone
+  takes over the project on GitHub. Choose "Tell me" or `--Updates off` if you would rather look at a release first.
+- **The panel's daily copies have nearly everything it knows,** such as visits and chat, but not the keys to your saved passwords. Only the panel's own
+  account can read them on Linux. If you choose another folder for backups on Windows, look at who can open that.
 - **What the panel asks others by itself:** GitHub once a day for a new version, and Steam every 15 minutes for one of the game server. It
   sends nothing about you, your servers or your players. They do see the panel's IP address, like any website.
 

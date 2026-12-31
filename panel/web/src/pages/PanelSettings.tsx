@@ -2,21 +2,24 @@ import { useState } from 'react'
 import { post, remove, type Activity, type Outcome, type ServerLine, type SignedIn } from '../api'
 import { SteamIdField } from '../commands'
 import { useAct, useFrame } from '../frame'
-import { isSteamId } from '../format'
+import { ago, fullDate, isSteamId } from '../format'
 import { useData } from '../live'
 import { languages, listed, t } from '../texts'
 import { Ask, Check, Empty, Field, Panel, useSubmit } from '../ui'
 import { Lines } from './Activity'
+import { DebugLogs, Report } from '../debug'
 import { KeysPanel } from './Keys'
+import { useNow } from '../useNow'
 import { Updates } from './Updates'
 
-type Info = { owners: { steamId: string; name: string }[]; accounts: { isOn: boolean; newDays: number }; /** What the panel's own log is written in. */ language: string; appeals: { isOn: boolean; retryDays: number; /** Null when only the browser knows it. */ address: string | null }; database: { product: string; /** The computer it is on, or null for a file of the panel's own. */ place: string | null }; version: string }
+type Info = { owners: { steamId: string; name: string }[]; accounts: { isOn: boolean; newDays: number }; /** What the panel's own log is written in. */ language: string; appeals: { isOn: boolean; retryDays: number; /** Null when only the browser knows it. */ address: string | null }; database: { product: string; /** The computer it is on, or null for a file of the panel's own. */ place: string | null; /** The daily copies of that file. */ copies: { folder: string; last: number | null; problem: string | null } | null }; /** Starting with Windows, or null where that makes no sense. */ start: { isOn: boolean } | null; version: string }
 
 export function PanelPage({ session, servers, onServersChange, onSessionChange }: { session: SignedIn; servers: ServerLine[]; onServersChange: () => void; onSessionChange: () => Promise<void> }) {
   const { open } = useFrame()
   const info = useData<Info>('/panel')
   const activity = useData<Activity[]>('/panel/activity')
   const { act } = useAct()
+  const now = useNow()
   const owners = info.data?.owners ?? []
   const refresh = () => {
     info.reload()
@@ -87,17 +90,27 @@ export function PanelPage({ session, servers, onServersChange, onSessionChange }
         )}
       </Panel>
       <Updates onDone={refresh} />
+      {info.data?.start && (
+        <Panel title={t('Starting with Windows')} note={t('The panel then starts by itself when you sign in to Windows, minimized and with the options it has now.')}>
+          <Check label={t('Start when I sign in to Windows')} checked={info.data.start.isOn} onChange={(isOn) => void act(() => post('/panel/start', { isOn }), t('Saved.')).then(refresh)} />
+        </Panel>
+      )}
       {info.data && <AccountsForm key={JSON.stringify(info.data.accounts)} saved={info.data.accounts} onDone={refresh} />}
       {info.data && <AppealsForm key={`appeals ${JSON.stringify(info.data.appeals)}`} saved={info.data.appeals} servers={servers} onDone={refresh} />}
       <KeysPanel servers={servers} onChange={activity.reload} />
       {info.data && (
         <Panel title={t('Database')} note={info.data.database.place === null
           ? t("The panel keeps its data in a file in its data folder. It can use PostgreSQL, MySQL or MariaDB instead. docs/database.md says how.")
-          : t("The panel keeps its data in {0} on {1}. Back it up together with the panel's data folder, which has the keys to the saved passwords.", info.data.database.product, info.data.database.place)} />
+          : t("The panel keeps its data in {0} on {1}. Back it up together with the panel's data folder, which has the keys to the saved passwords.", info.data.database.product, info.data.database.place)}>
+          {info.data.database.copies && <p>{info.data.database.copies.last ? t('It makes a copy each day and keeps the last seven. The newest is from {0}, in {1}.', <span title={fullDate(info.data.database.copies.last)}>{ago(info.data.database.copies.last, now)}</span>, <span className="code">{info.data.database.copies.folder}</span>) : t('It makes a copy each day and keeps the last seven. There is none yet.')}</p>}
+          {info.data.database.copies?.problem && <p className="error">{t("The last copy wasn't made. {0}", info.data.database.copies.problem)}</p>}
+        </Panel>
       )}
       <PasswordForm onDone={refresh} />
       <Panel title={t('Sign everyone out')} note={t('For when a phone or computer with the panel open was lost. Everyone has to sign in again, except you in this browser.')}
         action={<button onClick={signOutEveryone}>{t('Sign everyone out')}</button>} />
+      <Panel title={t('Debug logs')} note={t("For when you report a bug or a crash: one file with the logs of the panel, the servers and the addon. Names, Steam IDs, addresses, passwords and chat are taken out, but please look through it before you post it. The panel doesn't send it anywhere.")}
+        action={<><button onClick={() => open((close) => <Report onClose={close} />)}>{t('Report details')}</button><DebugLogs /></>} />
       <Panel title={t('Panel log')} note={info.data && t('Boxkeeper {0}', info.data.version)}>
         {info.data && (
           <Field label={t('Language of this log')} help={t('What is written from now on. Shared bans on Discord use the language of each server.')}>

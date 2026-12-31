@@ -32,7 +32,7 @@ public sealed class BoxkeeperBanImport
 				found.Add( new BoxkeeperPunishment { SteamId = entry.Name, Name = Text( entry.Value, "DisplayName", entry.Name ), Reason = Text( entry.Value, "Reason", "No reason given" ) } );
 			}
 		}
-		catch ( Exception e ) { Log.Warning( "[Boxkeeper] Couldn't read Sandbox's ban list: " + e.Message ); }
+		catch ( Exception e ) { BoxkeeperDebug.Warn( "Couldn't read Sandbox's ban list: " + e.Message ); }
 		return found;
 	}
 

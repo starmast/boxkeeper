@@ -173,7 +173,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Asks the panel for something. Only returns when it could do that. */
+async function ask(method: string, path: string, body?: unknown): Promise<Response> {
   const isFile = body instanceof Blob
   let response: Response
   try {
@@ -185,20 +186,34 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, t("The panel isn't answering. Is Boxkeeper still running?"))
   }
-  const text = await response.text()
-  let data: unknown
-  try {
-    data = text ? JSON.parse(text) : undefined
-  } catch {
-    data = undefined
-  }
   if (!response.ok) {
-    const message = (data as { message?: string } | undefined)?.message
+    const message = ((await read(response)) as { message?: string } | undefined)?.message
     throw new ApiError(response.status, message ?? t('Something went wrong ({0}).', response.status))
   }
-  return data as T
+  return response
 }
+
+async function read(response: Response): Promise<unknown> {
+  const text = await response.text()
+  try {
+    return text ? JSON.parse(text) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const request = async <T>(method: string, path: string, body?: unknown) => (await read(await ask(method, path, body))) as T
 
 export const get = <T>(path: string) => request<T>('GET', path)
 export const post = <T = void>(path: string, body: unknown = {}) => request<T>('POST', path, body)
 export const remove = <T = void>(path: string) => request<T>('DELETE', path)
+
+/** Has the browser save a file. Unlike a link, this can take a while and says what went wrong. */
+export async function save(path: string) {
+  const response = await ask('GET', path)
+  const link = document.createElement('a')
+  link.download = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'boxkeeper.zip'
+  link.href = URL.createObjectURL(await response.blob())
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}

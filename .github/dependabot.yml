@@ -1,0 +1,31 @@
+# Once a month, GitHub suggests newer versions of what this project uses. Small steps come together in one pull request for each kind, big ones alone.
+# The checks run for each. Take them over before a release, because people only get them with a new version of Boxkeeper.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories: ["/panel/src/*", "/panel/tests/*"]
+    schedule: { interval: monthly }
+    groups:
+      dotnet: { update-types: [minor, patch] }
+    ignore: # These belong to .NET 10, which gets updates until November 2028.
+      - { dependency-name: "Microsoft.*", update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: npm
+    directory: /panel/web
+    schedule: { interval: monthly }
+    groups:
+      web: { update-types: [minor, patch] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directories: ["/packaging", "/tools/test-linux"]
+    schedule: { interval: monthly }
+    groups:
+      docker: { patterns: ["*"] }
+    ignore: # The versions of .NET and Node.js are chosen by hand.
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }

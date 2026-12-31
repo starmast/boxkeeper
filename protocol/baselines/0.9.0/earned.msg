@@ -1,0 +1,2 @@
+BOXKEEPER1 json ff5f5dd8a82875109df475a1679b3ab7a8f8282ac5c780f2367743401a120ab8
+{"rev":1,"people":{"76561197960268007":"regular"}}

@@ -50,3 +50,9 @@ jobs:
         run: bash tools/try-database.sh boxkeeper/Boxkeeper.exe postgres://postgres:root@127.0.0.1/postgres
       - if: runner.os == 'Linux'
         run: tar xzf boxkeeper-*-linux.tar.gz && bash tools/smoke.sh boxkeeper/boxkeeper && bash tools/try-update.sh boxkeeper/boxkeeper boxkeeper-*-linux.tar.gz
+      # The versions that people have now have to be able to update to this one.
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash tools/try-last-release.sh "$(ls boxkeeper-*-"${{ runner.os == 'Windows' && 'windows.zip' || 'linux.tar.gz' }}")"
+      # Last, because it adds a user and a service to GitHub's computer.
+      - if: runner.os == 'Linux'
+        run: bash tools/try-service.sh .

@@ -152,7 +152,7 @@ public sealed class BoxkeeperModules
 
 	void Failed( BoxkeeperModule module, string message )
 	{
-		if ( module.Problem != message ) Log.Error( "[Boxkeeper] The module \"" + module.Name + "\" made a mistake: " + message );
+		BoxkeeperDebug.Error( "The module \"" + module.Name + "\" made a mistake: " + message );
 		module.Problem = message;
 		module.Errors++;
 		if ( module.Errors >= MostErrors ) Stop( module, "stopped", message );
@@ -164,7 +164,7 @@ public sealed class BoxkeeperModules
 		module.State = state;
 		module.Problem = BoxkeeperText.Clean( problem, 300 );
 		var sentence = BoxkeeperSay.It( state == "failed" ? "The module \"{0}\" couldn't start: {1}" : "The module \"{0}\" was turned off: {1}", module.Name, BoxkeeperSay.It( module.Problem ) );
-		Log.Error( "[Boxkeeper] " + module.Name + ": " + module.Problem );
+		BoxkeeperDebug.Error( module.Name + ": " + module.Problem );
 		_server.Bridge.Emit( new BoxkeeperEvent { Type = "addon.module", Message = sentence } );
 		_server.TellStaff( BoxkeeperSay.It( "[Boxkeeper] {0}", sentence ) );
 	}

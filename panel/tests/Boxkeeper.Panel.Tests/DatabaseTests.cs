@@ -42,7 +42,33 @@ public sealed class DatabaseTests : IDisposable
 
 	/// <summary>What is in a database, without what the panel writes down about the database itself.</summary>
 	private static List<string> Contents(DatabaseAddress address) =>
-		[.. TestDatabase.Rows(address).Where(r => !r.StartsWith("settings: moved.", StringComparison.Ordinal) && !r.StartsWith("settings: " + DatabaseGuard.Holder, StringComparison.Ordinal))];
+		[.. TestDatabase.Rows(address).Where(r => !new[] { "moved.", "data.", DatabaseGuard.Holder }.Any(own => r.StartsWith("settings: " + own, StringComparison.Ordinal)))];
+
+	[Fact]
+	public void Data_that_is_too_new_is_left_alone() => TryNewerData(null, OwnFile);
+
+	[WithDatabaseServer]
+	public void Data_on_a_server_that_is_too_new_is_left_alone() => TryNewerData(One, One);
+
+	private void TryNewerData(DatabaseAddress? chosen, DatabaseAddress place)
+	{
+		void Set(string key, string value) => TestDatabase.In(place, db => db.Execute("UPDATE [settings] SET value = @value WHERE \"key\" = @key", ("key", key), ("value", value)));
+		string Editions() => TestDatabase.In(place, db => string.Join(' ', db.Rows("SELECT value FROM [settings] WHERE \"key\" IN ('data.edition', 'data.oldest') ORDER BY \"key\"", r => r.Text(0))));
+		Open(chosen).Release();
+		Assert.Equal($"{Tables.Edition} {Tables.OldestEdition}", Editions());
+
+		// A later version that only added things.
+		Set("data.edition", "1000");
+		Open(chosen).Release();
+		Assert.Equal($"1000 {Tables.OldestEdition}", Editions());
+
+		// One that changed too much, such as a table that isn't there any more. It must not come back empty.
+		Set("data.oldest", "1000");
+		TestDatabase.In(place, db => db.Execute("DROP TABLE [warned]"));
+		Assert.Contains("newer version of Boxkeeper", Refused(chosen), StringComparison.Ordinal);
+		Assert.ThrowsAny<System.Data.Common.DbException>(() => TestDatabase.In(place, db => db.Number("SELECT COUNT(*) FROM [warned]")));
+		Assert.Equal("1000 1000", Editions());
+	}
 
 	private DatabaseAddress OwnFile => DatabaseAddress.OfFile(FileOf("boxkeeper.db"));
 

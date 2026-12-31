@@ -1,0 +1,2 @@
+BOXKEEPER1 json 22913d5ffc2fc9f03fc7f70544122f7ef6aabd9f2fe47a6460b1137b96bc2ef4
+[{"steamId":"76561197960268001","at":4102444800,"friends":[{"steamId":"76561197960268002","name":"Zo\u00EB"}]}]

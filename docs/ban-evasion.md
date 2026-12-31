@@ -85,6 +85,8 @@ starts the server again. Anywhere else, delete the file yourself if the console 
 | [Friends](sandbox.md#building-with-friends) in Sandbox: Steam ID and name | The server | Until they are removed |
 | What Steam's public profile says: age, bans, whether it is private, whether it spent less than $5 | The panel | Looked up again when they join, after 7 days or more. 400 days at most |
 
+- The panel [copies its data](install.md#moving-backing-up-and-removing) once a day and keeps seven copies, so something that was deleted can be in
+  one of those for about a week more.
 - What the computer's parts are never leaves the player's game, only the ID made from them. The same computer has another ID on every server. Only
   servers in one panel that share their bans also have one in common, and servers of other owners can't compare it with theirs.
 - To have no common ID, turn off **Recognise computers on all of these servers** on the page Sharing. The servers then forget it.

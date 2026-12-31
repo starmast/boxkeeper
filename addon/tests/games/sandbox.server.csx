@@ -1,7 +1,7 @@
 /// <summary>The self test's part for the Sandbox gamemode. It needs Sandbox's own classes, so it only runs there.</summary>
 public sealed class BoxkeeperSandboxTest : GameObjectSystem
 {
-	const string Owner = "76561197960265721", Admin = "76561197960265722", Mod = "76561197960265723", Player = "76561197960265724";
+	const string Owner = "76561197960265721", Admin = "76561197960265722", Mod = "76561197960265723", Player = "76561197960265724", Stranger = "76561197960265725";
 	const string Crate = "models/citizen_props/crate01.vmdl";
 
 	int _frame;
@@ -20,7 +20,9 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 			Section( "whose things", Things );
 			Section( "who may move things", Moving );
 			Section( "friends", Friends );
+			Section( "friends from older versions", OldFriends );
 			Section( "left behind", LeftBehind );
+			Section( "counting", Counting );
 			Section( "reading blocks", ReadingBlocks );
 			Section( "blocking", Blocking );
 			Section( "names", Names );
@@ -170,6 +172,46 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		foreach ( var end in new[] { ".msg", ".bak" } ) FileSystem.Data.DeleteFile( "boxkeeper/state/friends" + end );
 	}
 
+	/// <summary>Like the self test does it with the lists that aren't about Sandbox.</summary>
+	void OldFriends()
+	{
+		string Id( int part, int i ) => BoxkeeperBaselineTest.Id( part, i );
+		void Befriend( BoxkeeperFriends friends, BoxkeeperServer server, int part )
+		{
+			Do( server, Owner, "note", Id( part, 2 ), "x", name: "Zoë" );
+			Do( server, Id( part, 1 ), "friend.add", Id( part, 2 ), name: "Zoë" );
+			friends.SaveIfNeeded();
+		}
+		BoxkeeperBaselineTest.With( null, () =>
+		{
+			var server = Make();
+			var friends = new BoxkeeperFriends( Module( server ) );
+			friends.Register();
+			Befriend( friends, server, 0 );
+			BoxkeeperStore.LoadState( "friends", json =>
+			{
+				var lists = JsonSerializer.Deserialize<List<BoxkeeperFriendList>>( json, BoxkeeperStore.Options );
+				foreach ( var list in lists ) list.At = BoxkeeperBaselineTest.Later;
+				BoxkeeperStore.SaveState( "friends", JsonSerializer.Serialize( lists, BoxkeeperStore.Options ) );
+				return true;
+			} );
+			foreach ( var file in FileSystem.Data.FindFile( "boxkeeper/state", "*" ).Where( f => f != "friends.msg" ).ToList() ) FileSystem.Data.DeleteFile( "boxkeeper/state/" + file );
+			BoxkeeperBaselineTest.Keep();
+		} );
+		foreach ( var version in BoxkeeperBaselineTest.Versions() )
+			BoxkeeperBaselineTest.With( version, () =>
+			{
+				var server = Make();
+				var friends = new BoxkeeperFriends( Module( server ) );
+				friends.Register();
+				Check( version + ": friends", BoxkeeperStore.Lost.Count == 0 && BoxkeeperFriends.Lets( server, Id( 0, 1 ), Id( 0, 2 ) ) );
+				Befriend( friends, server, 1 );
+				Check( version + ": another one", BoxkeeperFriends.Lets( server, Id( 1, 1 ), Id( 1, 2 ) ) );
+				var missing = BoxkeeperBaselineTest.Missing( version ).Where( m => m.StartsWith( "friends" ) ).ToList();
+				Check( version + ": all friends are still there, but not: " + string.Join( ", ", missing ), missing.Count == 0 );
+			} );
+	}
+
 	void LeftBehind()
 	{
 		Check( "too long", BoxkeeperProtection.IsOver( 100, "10", 700 ) && !BoxkeeperProtection.IsOver( 100, "10", 699 ) && !BoxkeeperProtection.IsOver( 100, "off", 99999 ) );
@@ -191,6 +233,38 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		protection.LetGo();
 	}
 
+	/// <summary>Counts come from the last look around, which goes through a part of the things in each tick.</summary>
+	void Counting()
+	{
+		var me = Connection.Local;
+		var props = new BoxkeeperProps( Module( Make() ) );
+		var first = Thing( Stranger );
+		var second = Thing( Stranger );
+		Check( "counted", props.CountOf( Stranger ) == 2 && props.CountOf( "0" ) == 0 );
+		var third = Thing( Stranger );
+		Check( "not before the next look", props.CountOf( Stranger ) == 2 );
+		var parts = 1;
+		while ( !props.LookOn( 1 ) && parts < 100000 ) parts++;
+		Check( "in parts", parts >= 3 && props.CountOf( Stranger ) == 3 && props.Made[Stranger].Count == props.Of( Stranger ).Count );
+		foreach ( var thing in new[] { first, second, third } ) thing.DestroyImmediate();
+		Check( "gone ones don't count", props.CountOf( Stranger ) == 0 && props.Made[Stranger].Count == 3 );
+
+		if ( me == null ) return;
+		var id = me.SteamId.ToString();
+		var before = props.CountOf( id );
+		var early = Thing( null );
+		props.Claim( me, new List<GameObject> { early, early } );
+		Check( "claimed ones count at once, and once", props.CountOf( id ) == before + 1 );
+		Check( "a look has begun", !props.LookOn( 0 ) );
+		var late = Thing( null );
+		props.Claim( me, new List<GameObject> { late } );
+		Check( "also during a look", props.CountOf( id ) == before + 2 );
+		props.LookOn( int.MaxValue );
+		Check( "and after it", props.CountOf( id ) == before + 2 );
+		early.DestroyImmediate();
+		late.DestroyImmediate();
+	}
+
 	/// <summary>As many things as players build on a full server. What runs every second has to go through all of them.</summary>
 	void ManyProps()
 	{
@@ -200,6 +274,9 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		var props = new BoxkeeperProps( module );
 		var protection = new BoxkeeperProtection( module, props );
 		protection.Register( new BoxkeeperGameSettings( module ) );
+		props.Register();
+		var limits = new BoxkeeperLimits( module, props );
+		limits.Register();
 		var things = new List<GameObject>();
 		for ( var i = 0; i < Many; i++ )
 		{
@@ -223,8 +300,23 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		}
 		Check( "finds all of them", props.Spawned().Count >= Many );
 		Check( "the look every second", Time( "look at " + Many + " props", protection.Look ) < 60 );
+		Check( "a part of it", Time( "a part of that look, as in one tick", () => props.LookOn( BoxkeeperProtection.AtOnce ) ) < 15 );
+		props.LookOn( int.MaxValue );
 		Check( "one player's", Time( "one player's props", () => props.Of( "76561197961000005" ) ) < 60 );
 		Check( "who has the most", Time( "who has the most props", () => props.Owners() ) < 120 );
+		Check( "their page", Time( "a player's page, with buttons for props", () => BoxkeeperViews.Menu( server, User( Owner ), "players:76561197961000005" ) ) < 60 );
+		var me = Connection.Local;
+		if ( me != null )
+		{
+			server.Settings.Change( "sandbox.spawnspeed", "off" );
+			server.Settings.Change( "limit.props." + server.Ranks.Of( me.SteamId.ToString() ).Id, "1000" );
+			Check( "a spawn", Time( "a spawn with a limit for props", () =>
+			{
+				limits.WhyNot( me, new List<string> { "props" } );
+				limits.Check( me, new List<GameObject>(), new List<string> { "props" }, null );
+				limits.CheckNew();
+			} ) < 60 );
+		}
 		foreach ( var thing in things ) thing.Destroy();
 	}
 
