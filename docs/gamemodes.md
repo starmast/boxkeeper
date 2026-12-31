@@ -10,6 +10,8 @@ The core of the addon only uses what every gamemode gets from the engine, so it 
 - **Props, noclip, weapons and health**, and everything in [protecting a Sandbox server](sandbox.md), are only for Sandbox.
 - **Logs:** chat is written down where the gamemode has chat, and kills where it uses the engine's own damage events. Building is only for
   Sandbox.
+- **For makers of gamemodes and addons:** what your code says with `Chat.Say` on the server counts as the server speaking, and that
+  [may run every command](commands.md#in-the-servers-console). So never let a player's own text come first in it. `Chat.AddText` is safe.
 
 ## Getting the addon there
 

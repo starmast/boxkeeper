@@ -234,7 +234,7 @@ public sealed class BoxkeeperSandbox : GameObjectSystem, Global.ISpawnEvents, IT
 	{
 		if ( _server == null || _game.Applying ) return;
 		if ( e.Action == AdminAction.ChangeSetting ) _game.Heard( e.Setting, e.Value );
-		var by = _admin == null || _admin.IsHost ? new BoxkeeperActor { Kind = "console", Name = "The server" } : BoxkeeperActor.From( _admin );
+		var by = _admin == null || _admin.IsHost ? BoxkeeperActor.Server() : BoxkeeperActor.From( _admin );
 		var about = e.Action == AdminAction.Kick || e.Action == AdminAction.Ban || e.Action == AdminAction.Unban;
 		var id = about ? e.SteamId.ToString() : null;
 		var name = about ? _server.NameOf( id ) : null;

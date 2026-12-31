@@ -5,6 +5,26 @@ public sealed class BoxkeeperChat
 
 	public BoxkeeperChat( BoxkeeperServer server ) { _server = server; }
 
+	/// <summary>
+	/// Runs a line that the server itself said, as "say !ban Sam 2d spamming" in its console does. It may do anything. A gamemode's code can speak as the
+	/// server too, which looks just the same. "Sam won the round" then starts with a name that a player chose, so a command that someone here has as the
+	/// start of their name isn't run.
+	/// </summary>
+	public BoxkeeperResult RunAsServer( string line )
+	{
+		var words = Split( line );
+		if ( words.Count == 0 || !words[0].StartsWith( "!" ) || _server.Commands.FindWord( words[0].Substring( 1 ).ToLower() ) == null ) return null;
+
+		var start = Plain( words[0] );
+		var names = Connection.All.Select( c => c.DisplayName ).Concat( _server.Visits.Gone.Select( g => g.Name ) );
+		if ( names.Any( n => Plain( n ).StartsWith( start ) ) )
+			return BoxkeeperResult.No( "The name of someone here, or who just left, starts with {0}. So this could be a message about them, and it wasn't run. Use the menu or the panel for this.", words[0].ToLower() );
+		return Run( BoxkeeperActor.Server(), line );
+	}
+
+	/// <summary>Only what a command can have in it. The game takes invisible characters out of messages, but maybe not out of names.</summary>
+	static string Plain( string text ) => new string( (text ?? "").ToLower().Where( c => c == '!' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ).ToArray() );
+
 	/// <summary>Runs a line if it is one of our commands. Returns the reply, or null when it's just chat.</summary>
 	public BoxkeeperResult Run( BoxkeeperActor actor, string line )
 	{

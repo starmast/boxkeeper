@@ -103,7 +103,12 @@ public sealed class FileServerTests : IDisposable
 		Random.Shared.NextBytes(large);
 		File.WriteAllBytes(Path.Combine(saves, "large.bin"), large);
 
+		var logs = Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "logs")).FullName;
+		foreach (var log in new[] { "sbox-server.log", "sbox-server-2026-12-31.9.log", "sbox-server-2026-12-31.10.log" }) File.WriteAllText(Path.Combine(logs, log), $"This is {log}\t\r\n");
+
 		var browser = await SetUpAsync(kind, port);
+		Assert.Equal(3, (await browser.GetFromJsonAsync<JsonElement>(One + "/logs")).GetArrayLength());
+		Assert.Equal("This is sbox-server-2026-12-31.10.log\n", (await browser.GetFromJsonAsync<JsonElement>(One + "/logs/sbox-server-2026-12-31.10.log")).GetProperty("text").GetString());
 		var mod = await _panel.SteamBrowserAsync(Mod);
 		var response = await CommandAsync(mod, "ban", new { steamId = Player, minutes = 60, reason = "Prop spam" });
 		Assert.Equal((HttpStatusCode.OK, "Banned Pat."), (response.StatusCode, await MessageOf(response)));

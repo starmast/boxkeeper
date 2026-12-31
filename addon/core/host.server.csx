@@ -280,7 +280,9 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	{
 		if ( e.Message.StartsWith( "!" ) )
 		{
-			var result = _chat.Run( BoxkeeperActor.From( e.Sender ), e.Message );
+			// On a server without a screen, this sender is whoever types "say" in its console. Otherwise the host is a player with a rank.
+			var isServer = Networking.IsDedicatedServer && e.Sender.IsHost;
+			var result = isServer ? _chat.RunAsServer( e.Message ) : _chat.Run( BoxkeeperActor.From( e.Sender ), e.Message );
 			if ( result != null )
 			{
 				e.Suppress = true;

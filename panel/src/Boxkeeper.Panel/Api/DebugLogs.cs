@@ -25,9 +25,6 @@ public sealed class DebugLogs(ProblemReport report, FileLog log, Database databa
 	/// <summary>Of longer files, only the end is taken.</summary>
 	private const int LongestLog = 2_000_000;
 
-	/// <summary>A log at a host that is longer than this isn't fetched, because all of it would have to be.</summary>
-	private const long LongestAway = 30_000_000;
-
 	/// <summary>How long one server may take. A host that doesn't answer must not keep the owner from the rest.</summary>
 	private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
 
@@ -150,26 +147,18 @@ public sealed class DebugLogs(ProblemReport report, FileLog log, Database databa
 		});
 		await TryAsync("the server's logs", async () =>
 		{
-			var logs = (await files.ListAsync("logs", limit.Token)).Where(f => !f.IsFolder && f.Name.StartsWith("sbox", StringComparison.Ordinal) && f.Name.EndsWith(".log", StringComparison.Ordinal))
-				.OrderByDescending(f => f.Name == "sbox-server.log").ThenByDescending(f => f.Modified).ThenByDescending(f => f.Name.Length).ThenByDescending(f => f.Name, StringComparer.Ordinal).Take(MostLogs).ToList();
+			var logs = (await ServerLogs.ListAsync(files, limit.Token)).Take(MostLogs).ToList();
 			if (logs.Count == 0) found.Missing.Add("the server's logs: there are none in the folder \"logs\", or this connection can't reach them");
 			foreach (var file in logs)
 			{
-				if (files is not LocalFiles && file.Size > LongestAway) found.Missing.Add($"logs/{file.Name}: it is too long, {file.Size} bytes");
-				else if (await files.ReadEndAsync("logs/" + file.Name, LongestLog, limit.Token) is { } end) found.Logs.Add((file.Name, Whole(end)));
+				if (ServerLogs.IsTooLong(files, file)) found.Missing.Add($"logs/{file.Name}: it is too long, {file.Size} bytes");
+				else if (await ServerLogs.ReadAsync(files, file.Name, LongestLog, limit.Token) is { } log)
+					found.Logs.Add((file.Name, (log.IsCut ? $"(Only the last {LongestLog / 1_000_000} MB.)\n" : "") + log.Text));
 			}
 		});
 		await TryAsync("the server's folder", async () => found.Files.AddRange((await files.ListAsync("", limit.Token)).Where(f => !f.IsFolder && f.Name.EndsWith("dmp", StringComparison.OrdinalIgnoreCase))
 			.Select(f => $"{f.Name}, {f.Size} bytes. It isn't in here, because passwords can be in it")));
 		return found;
-	}
-
-	/// <summary>If the beginning was cut off, starts with the first whole line.</summary>
-	private static string Whole(byte[] end)
-	{
-		if (end.Length < LongestLog) return Encoding.UTF8.GetString(end);
-		var first = Array.IndexOf(end, (byte)'\n') + 1;
-		return $"(Only the last {LongestLog / 1_000_000} MB.)\n" + Encoding.UTF8.GetString(end, first, end.Length - first);
 	}
 
 	private string Describe(GameServer game, Found found, Hiding hiding)

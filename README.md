@@ -21,7 +21,7 @@ backups, and see [what hasn't been tested](#not-tested-yet).
 - **[Ranks by playtime](docs/commands.md#ranks-by-playtime):** regulars get a rank by themselves, with limits or a reserved place of their own
 - **Modules:** turn on welcome messages, a chat filter, an AFK kick, votes or reserved places, or [write your own](docs/modules.md)
 - **In the browser:** all of that, plus a searchable log and a rank editor. It works on a phone too
-- **Your server, from the browser:** install, start, stop and update it, live console, Workshop list, planned restarts with
+- **Your server, from the browser:** install, start, stop and update it, live console and older logs, Workshop list, planned restarts with
   warnings, repeated messages, backups, Discord, and charts of players, processor and memory
 - **Several servers:** all on one page, with staff, bans, gags and voice mutes that count [on all of them, in a group, or on one](docs/several-servers.md)
 - **Your own tools:** a Discord bot or a shop can use [the API](docs/api.md), with a key that only allows what you choose

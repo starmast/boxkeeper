@@ -38,7 +38,7 @@ const groups: { title: string; pages: Page[] }[] = [
     pages: [
       { id: 'overview', title: t('Overview'), show: () => <Overview /> },
       { id: 'activity', title: t('Activity'), show: (steamId) => <ActivityPage key={steamId} steamId={steamId} />, allowed: (s) => s.canReadLog },
-      { id: 'console', title: t('Console'), show: () => <ConsolePage />, allowed: (s) => s.canPower && may('panel.console')(s) },
+      { id: 'console', title: t('Console'), show: (log) => <ConsolePage log={log} />, allowed: (s) => s.kind !== 'plugin' && may('panel.console')(s) },
     ],
   },
   {

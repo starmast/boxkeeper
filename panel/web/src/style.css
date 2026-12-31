@@ -144,7 +144,8 @@ details .columns { margin-bottom: 1rem; }
 .tip span { color: var(--muted); }
 .numbers { max-height: 20rem; overflow: auto; }
 
-.console { height: min(34rem, 65dvh); margin-bottom: 0.7rem; padding: 0.7rem 0.9rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 0.84rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.console { height: min(34rem, 65dvh); margin-bottom: 0.7rem; padding: 0.7rem 0.9rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 0.84rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.earlier { margin-bottom: 0.6rem; }
 .console .typed { color: var(--link); font-weight: 600; }
 
 .reports, .settings { margin: 0; padding: 0; list-style: none; }

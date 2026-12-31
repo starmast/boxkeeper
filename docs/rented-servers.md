@@ -10,6 +10,9 @@ connect in one of these ways:
 | **FTP** | Yes, up to 3 seconds behind | No | The same. Choose SFTP if your host has both |
 | **The plugin** | Yes, about half a second behind. Restoring a backup is up to you | No | See [below](#the-plugin) |
 
+**Without a live console, you still have the server's logs.** The **Console** page lists its log files, and **Load again** shows what is new. That needs
+a login that can see the server's folder `logs`. The plugin can't reach it.
+
 If your host uses Pterodactyl, choose that. You make the API key there under your account, "API Credentials".
 
 ## Getting the addon on the server

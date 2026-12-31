@@ -33,6 +33,7 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 		Section( "text", Text );
 		Section( "ranks", Ranks );
 		Section( "commands", Commands );
+		Section( "the server's console", ServerConsole );
 		Section( "moderation", Moderation );
 		Section( "someone else's ban", OthersBans );
 		Section( "longest ban", LongestBan );
@@ -1194,6 +1195,38 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 		Check( "found by name", chat.Run( User( Mod ), "!ban pat 1d spam" ).Ok && s.Bans.Find( Player )?.Name == "Prop Pat" );
 		Check( "but not for what needs them here", !chat.Run( User( Mod ), "!kick sam x" ).Ok );
 		Check( "two with that name", chat.Run( User( Mod ), "!note a x" ).Message.Contains( "2 players" ) );
+	}
+
+	void ServerConsole()
+	{
+		var s = Make();
+		var chat = new BoxkeeperChat( s );
+		Check( "just talking", chat.RunAsServer( "hello" ) == null && chat.RunAsServer( "" ) == null && chat.RunAsServer( "!hello there" ) == null );
+		Check( "bans", chat.RunAsServer( "!ban " + Player + " 2d prop spam" ).Ok && s.Bans.Find( Player ).By.Name == "The server" && s.Bans.Find( Player ).By.Kind == "console" );
+		Check( "unbans", chat.RunAsServer( "!UNBAN " + Player ).Ok && s.Bans.Find( Player ) == null );
+		Check( "acts on admins", chat.RunAsServer( "!warn " + Admin + " x" ).Ok );
+		Check( "makes an owner", chat.RunAsServer( "!rank " + Stranger + " owner" ).Ok && s.Ranks.Of( Stranger ).Id == "owner" );
+		Check( "help", chat.RunAsServer( "!help" ).Message.Contains( "!ban" ) && chat.RunAsServer( "!help ban" ).Message.StartsWith( "!ban" ) );
+		Check( "nothing to type for what is only for the panel", s.Commands.All().All( c => !c.OnlyPanel || c.Words.Count == 0 ) );
+		foreach ( var line in new[] { "!menu", "!vanish", "!unspectate", "!r hi", "!report " + Player + " x", "!goto " + Player, "!spectate " + Player, "!freeze" } )
+		{
+			var got = chat.RunAsServer( line );
+			Check( line + " needs a player", got != null && !got.Ok && !string.IsNullOrEmpty( got.Message ) );
+		}
+
+		// A gamemode that says "Sam won" as the server must not run what Sam has as a name.
+		foreach ( var name in new[] { "!rank " + Player + " owner", "!RANK", " !ra\u200bnk " + Player + " owner", "\u2060!\"rank\" " + Player + " owner" } )
+		{
+			s.Visits.Gone.Clear();
+			s.Visits.Gone.Add( new BoxkeeperGone { SteamId = Player, Name = name, At = BoxkeeperStore.Now() } );
+			var got = chat.RunAsServer( "!rank " + Player + " owner won the round" );
+			Check( "a name that is a command: " + name, !got.Ok && got.Message.Contains( "!rank" ) && s.Ranks.Of( Player ).Id == "player" );
+			Check( "in quotes: " + name, !chat.RunAsServer( "!\"rank\" " + Player + " owner won" ).Ok && s.Ranks.Of( Player ).Id == "player" );
+			Check( "only that command: " + name, chat.RunAsServer( "!note " + Player + " x" ).Ok );
+		}
+		s.Visits.Gone.Clear();
+		s.Visits.Gone.Add( new BoxkeeperGone { SteamId = Player, Name = "wow! rank me", At = BoxkeeperStore.Now() } );
+		Check( "other names don't matter", chat.RunAsServer( "!rank " + Player + " moderator" ).Ok && s.Ranks.Of( Player ).Id == "moderator" );
 	}
 
 	const string ModuleFolder = "boxkeeper/modules/selftest";

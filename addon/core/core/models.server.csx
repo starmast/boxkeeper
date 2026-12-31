@@ -1,5 +1,6 @@
 /// <summary>
-/// Who asked for something. "user" is a player with a rank. "console" is the server owner's recovery sign-in, or Boxkeeper itself, and may do anything.
+/// Who asked for something. "user" is a player with a rank. "console" is the server owner's recovery sign-in, the server's own console, or Boxkeeper itself,
+/// and may do anything.
 /// "key" is one of the owner's own programs, which goes through the panel. It has no Steam ID, and may only do what its key says.
 /// </summary>
 public sealed class BoxkeeperActor
@@ -17,6 +18,9 @@ public sealed class BoxkeeperActor
 
 	/// <summary>Used when a rule acts on its own, such as a ban after too many warnings.</summary>
 	public static BoxkeeperActor Automatic() => new BoxkeeperActor { Kind = "console", Name = "Boxkeeper" };
+
+	/// <summary>Whoever uses the server's own console.</summary>
+	public static BoxkeeperActor Server() => new BoxkeeperActor { Kind = "console", Name = "The server" };
 }
 
 /// <summary>What one of the owner's own programs may do. The panel sends it along with each of its requests.</summary>

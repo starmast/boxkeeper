@@ -185,6 +185,21 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 	}
 
 	[Fact]
+	public async Task Logs_of_a_rented_server_can_be_read()
+	{
+		var browser = await SetUpAsync();
+		Assert.Equal(0, (await GetAsync(browser, One + "/logs")).GetArrayLength());
+		var logs = Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "logs")).FullName;
+		File.WriteAllText(Path.Combine(logs, "sbox-server.log"), $"2026/12/31 21:00:57.8487\t[Console] Welcome\t\nMy key is {FakeHost.Key}\n");
+		using (var large = File.Create(Path.Combine(logs, "sbox-server-2026-12-31.log"))) large.SetLength(30_000_001);
+
+		Assert.Equal(2, (await GetAsync(browser, One + "/logs")).GetArrayLength());
+		Assert.Equal("2026/12/31 21:00:57.8487\t[Console] Welcome\nMy key is •••\n", (await GetAsync(browser, One + "/logs/sbox-server.log")).GetProperty("text").GetString());
+		var tooLong = await browser.GetAsync(One + "/logs/sbox-server-2026-12-31.log");
+		Assert.Equal((HttpStatusCode.Conflict, "This log is too long to get it from your host here. Download it there instead."), (tooLong.StatusCode, await MessageOf(tooLong)));
+	}
+
+	[Fact]
 	public async Task The_addon_follows_the_panel_at_the_next_start()
 	{
 		var gamemode = Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "addons", "sandbox")).FullName;

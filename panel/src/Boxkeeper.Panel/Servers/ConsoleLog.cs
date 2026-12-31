@@ -35,6 +35,9 @@ public sealed partial class ConsoleLog(Func<IEnumerable<string>> secrets)
 		return HideSettings(text);
 	}
 
+	/// <summary>The same for a whole log file.</summary>
+	public string HideIn(string log) => Hide(string.Join('\n', log.Split('\n').Select(Clean)));
+
 	/// <summary>Takes out what follows the name of a secret setting, also when nobody knows what the secret is.</summary>
 	public static string HideSettings(string text) => SecretSetting.Replace(text, "$1$2" + Hidden);
 

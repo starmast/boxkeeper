@@ -1,3 +1,4 @@
+using System.Text;
 using Boxkeeper.Panel.Auth;
 using Boxkeeper.Panel.Connections;
 using Boxkeeper.Panel.Servers;
@@ -15,6 +16,12 @@ public static class ControlApi
 	public sealed record ConfigRequest(
 		string? Name, string? Game, string? Map, int? MaxPlayers, string? Password, int? Port, int? QueryPort, string? Token, string? Extra,
 		bool? StartWithPanel, bool? RestartAfterCrash, int? KeepBackups, bool? AutoUpdate);
+
+	/// <summary>How much of a log a page shows, in bytes. It is from the end, and more would make the page slow.</summary>
+	private const int LongestShown = 5_000_000;
+
+	/// <summary>How much of a log can be saved as a file.</summary>
+	private const int LongestSaved = 30_000_000;
 
 	public static void Map(IEndpointRouteBuilder app)
 	{
@@ -34,6 +41,16 @@ public static class ControlApi
 
 		server.MapGet("/console", (Here h, long? after) => h.Game.Console.Since(after ?? 0)).Needs("panel.console");
 		server.MapPost("/console", Type).Needs("panel.console");
+
+		// What someone with the console sees anyway, only from earlier.
+		server.MapGet("/logs", async (Here h, CancellationToken cancel) =>
+			(await ServerLogs.ListAsync(h.Game.Files, cancel)).Select(f => new { f.Name, f.Size, at = f.Modified?.ToUnixTimeSeconds() })).Needs("panel.console");
+		server.MapGet("/logs/{name}", (string name, Here h, CancellationToken cancel) => Log(name, h, LongestShown, log => Results.Ok(log), cancel)).Needs("panel.console");
+		server.MapGet("/logs/{name}/file", (string name, Here h, CancellationToken cancel) => Log(name, h, LongestSaved, log =>
+		{
+			var start = log.IsCut ? $"(Only the last {LongestSaved / 1_000_000} MB.)\n" : ""; // not a text
+			return Results.File(Encoding.UTF8.GetBytes(start + log.Text), "text/plain; charset=utf-8", name);
+		}, cancel)).Needs("panel.console");
 
 		server.MapGet("/config", Config).Needs("panel.settings");
 		server.MapPost("/config", Change).Needs("panel.settings");
@@ -111,6 +128,18 @@ public static class ControlApi
 		here.Game.Console.Add("> " + command);
 		here.Game.Log("panel.console", here.User.Actor, $"{here.User.Name} used the console: {here.Game.Console.Hide(command)}");
 		return Results.NoContent();
+	}
+
+	/// <param name="name">Has to be one from the list, so that nothing else on the server can be read this way.</param>
+	private static async Task<IResult> Log(string name, Here here, int most, Func<LogText, IResult> answer, CancellationToken cancel)
+	{
+		var files = here.Game.Files;
+		if ((await ServerLogs.ListAsync(files, cancel)).Find(f => f.Name == name) is { } file)
+		{
+			if (ServerLogs.IsTooLong(files, file)) return Results.Conflict(new Problem($"This log is too long to get it from your host here. Download it there instead."));
+			if (await ServerLogs.ReadAsync(files, name, most, cancel) is { } log) return answer(log with { Text = here.Game.Console.HideIn(log.Text) });
+		}
+		return Results.NotFound(new Problem($"That log doesn't exist any more. The game only keeps the newest ones."));
 	}
 
 	private static object Config(Here here)

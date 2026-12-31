@@ -6,11 +6,12 @@ The newest version comes first. The panel tells its owner about a new one, and i
 
 The first public version, for trying it out. It has run on real s&box servers, but not yet with many players, so please keep backups.
 
-- **A panel in the browser** for one or several s&box servers: install, start, stop and update them, live console, planned restarts, backups, Discord,
-  and charts
+- **A panel in the browser** for one or several s&box servers: install, start, stop and update them, live console, log files from earlier starts,
+  planned restarts, backups, Discord, and charts
 - **An admin addon for the game** (F8, or `!help` in chat): ranks, bans, gags, mutes, warnings, reports, jail, notes, and a history
 - **Both work together:** the same ranks and bans in the browser and in the game. Staff sign in with Steam, and can do what their rank allows
 - **Against ban evaders:** staff hear when a banned player seems to be back with another account
+- **Commands in the server's console** too: `say !ban Sam 2d spamming`
 - **For Sandbox:** prop protection, limits by rank, blocked tools and models, and freezing props when the server lags
 - **Ban appeals, ranks by playtime, modules, and an API** for tools of your own
 - **Rented servers** through Pterodactyl, SFTP or FTP

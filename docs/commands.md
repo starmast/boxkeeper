@@ -13,6 +13,18 @@ Type them in chat, or in the box at the bottom of the menu. For example: `!ban S
 - **Length:** `30m`, `2h`, `1d`, `2w` or `perm`.
 - A `?` means that you can leave it out.
 
+### In the server's console
+
+Put `say` in front: `say !ban Sam 2d breaking builds`. This works in the panel's Console page, in planned console commands, in your host's
+console and in the server's own window. `say !help` lists the commands.
+
+- **It can do everything**, like an owner. The log shows "The server" as the one who did it.
+- What needs you in the game, such as `!goto` or `!menu`, doesn't work there.
+- The gamemode needs text chat, as Sandbox has. Without it, `say` does nothing.
+- If the name of someone who is here, or who just left, starts with a command such as `!ban`, the console can't use that command. Otherwise a
+  gamemode that announces "Sam won" could be tricked by such a name. Use the menu or the panel then.
+- `kick` without `say !` is s&box's own command. Boxkeeper doesn't note it in the player's history.
+
 ## Players
 
 | Command | What it does |
@@ -77,6 +89,8 @@ who asks about their ban only has to say the number.
 
 ## Only in the browser
 
+- **Console:** what the server says now, and below that its log files from earlier starts, to read, search and download. Everyone with `panel.console` can
+  see them, and chat is in them. The server's password and token are hidden.
 - **Schedule:** restarts, backups, console commands and **messages to everyone**, at a time of day or every so many minutes. Several messages take
   turns. They appear in the chat, and not in the log or on Discord. Nothing is sent when nobody is playing.
 - **Over time**, on a server's overview: how many people played, and how much processor and memory the server used, for a day, a week, a month or a
@@ -123,7 +137,7 @@ Everyone has one rank. You can change these, and add your own, in the browser un
 - You can only act on people with a lower level than your own, and only give ranks below your own.
 - A rank can include everything from another rank, and a rank can be for a limited time.
 - `panel.console` and `panel.settings` are for people you trust completely. With the console, someone can do nearly anything on the
-  server, whatever their rank.
+  server, whatever their rank. That includes giving out ranks.
 - The owner of the panel can do everything on every server in it.
 - With more than one server, people can have [the same rank on all of them](several-servers.md#shared-staff), or on some.
 
