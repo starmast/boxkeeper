@@ -76,31 +76,46 @@ public sealed partial class Versions(string data)
 
 	private static bool IsInside(string place, string folder) => Path.GetFullPath(place).StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-	/// <summary>Downloads a version and checks that it is the one that was published. It is used from the next start.</summary>
+	/// <summary>A version that was downloaded and checked. The next start only uses it after <see cref="Use"/>. Without that, it is deleted again.</summary>
+	public sealed class Fresh(string folder, string place) : IDisposable
+	{
+		/// <summary>In one step, so that half a version never gets a name that counts.</summary>
+		public void Use()
+		{
+			if (Directory.Exists(place)) Directory.Delete(place, recursive: true);
+			Directory.Move(folder, place);
+		}
+
+		public void Dispose()
+		{
+			if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+		}
+	}
+
+	/// <summary>Downloads a version and checks that it is the one that was published.</summary>
 	/// <param name="progress">Hears how much of it is there, in percent.</param>
-	public async Task DownloadAsync(HttpClient client, string address, Release release, Action<int> progress, CancellationToken cancel)
+	public async Task<Fresh> DownloadAsync(HttpClient client, string address, Release release, Action<int> progress, CancellationToken cancel)
 	{
 		Directory.CreateDirectory(_folder);
 		var place = Path.Combine(_folder, release.Version.ToString());
-		var (file, fresh) = (place + ".download", place + ".new");
+		var (file, folder) = (place + ".download", place + ".new");
+		var fresh = new Fresh(folder, place);
 		try
 		{
 			if (!CryptographicOperations.FixedTimeEquals(await SaveAsync(client, address, file, progress, cancel), Convert.FromHexString(release.Hash)))
 				throw new ProblemException($"The download is damaged, or isn't the one that was published. Nothing was changed.");
-			if (Directory.Exists(fresh)) Directory.Delete(fresh, recursive: true);
-			Directory.CreateDirectory(fresh);
-			await UnpackAsync(file, fresh, cancel);
-			if (!File.Exists(new Downloaded(release.Version, fresh).Program)) throw new ProblemException($"The program isn't in the download. Nothing was changed.");
-
-			// In one step, so that half a version never gets a name that counts.
-			if (Directory.Exists(place)) Directory.Delete(place, recursive: true);
-			Directory.Move(fresh, place);
+			fresh.Dispose(); // Left over from when the panel was ended in the middle of this.
+			Directory.CreateDirectory(folder);
+			await UnpackAsync(file, folder, cancel);
+			if (!File.Exists(new Downloaded(release.Version, folder).Program)) throw new ProblemException($"The program isn't in the download. Nothing was changed.");
+			return fresh;
 		}
-		finally
+		catch
 		{
-			File.Delete(file);
-			if (Directory.Exists(fresh)) Directory.Delete(fresh, recursive: true);
+			fresh.Dispose();
+			throw;
 		}
+		finally { File.Delete(file); }
 	}
 
 	private static async Task<byte[]> SaveAsync(HttpClient client, string address, string file, Action<int> progress, CancellationToken cancel)

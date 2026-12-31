@@ -171,6 +171,85 @@ public sealed class UpdateTests : IDisposable
 		await Eventually(() => _panel.Restarted, 20);
 	}
 
+	/// <summary>Lets the next download of a version begin, but only finish when the test says so.</summary>
+	private (Task Began, Action Finish) Hold(string version)
+	{
+		var (began, finish) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+		_panel.Internet.Before[$"{Releases}download/v{version}/boxkeeper-{version}-{System}"] = () =>
+		{
+			began.SetResult();
+			return finish.Task;
+		};
+		return (began.Task, finish.SetResult);
+	}
+
+	/// <summary>The panel put off an update that it had begun by itself. The owner doesn't have to know, and the next start doesn't use the new version yet.</summary>
+	private async Task IsPutOffAsync(HttpClient browser)
+	{
+		await Eventually(() => StateAsync(browser).Result.GetProperty("busy").ValueKind == JsonValueKind.Null);
+		Assert.False(_panel.Restarted);
+		Assert.Equal(JsonValueKind.Null, (await StateAsync(browser)).GetProperty("problem").ValueKind);
+		Assert.DoesNotContain(Database.FindActivity(new ActivityFilter(Database.PanelItself)), a => a.Type == "panel.problem");
+		Assert.Null(new Versions(Data).Newest());
+		Assert.Null(Database.GetSetting("update.pending"));
+	}
+
+	[Fact]
+	public async Task Waits_by_itself_for_a_server_that_got_busy_during_the_download()
+	{
+		Publish("99.1.0");
+		var browser = await _panel.SetUpAsync(addonRunning: false);
+		var (began, finish) = Hold("99.1.0");
+		(await browser.PostAsJsonAsync("/api/panel/update/mode", new { mode = "install" })).EnsureSuccessStatusCode();
+		await began.WaitAsync(TimeSpan.FromSeconds(10));
+
+		var done = new TaskCompletionSource();
+		Assert.Null(_panel.First.Control.Begin($"Backing up", _ => done.Task));
+		finish();
+		await IsPutOffAsync(browser);
+
+		done.SetResult();
+		await Eventually(() => _panel.Restarted); // On the same day.
+	}
+
+	[Fact]
+	public async Task Waits_by_itself_for_people_who_came_during_the_download()
+	{
+		Publish("99.1.0");
+		var browser = await _panel.SetUpAsync(addonRunning: false);
+		var (began, finish) = Hold("99.1.0");
+		(await browser.PostAsJsonAsync("/api/panel/update/mode", new { mode = "install" })).EnsureSuccessStatusCode();
+		await began.WaitAsync(TimeSpan.FromSeconds(10));
+
+		(await browser.PostAsync(One + "/start", null)).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.Game.Status == ServerStatus.Online && _panel.Game.Snapshot!.Players.Count > 0 && _panel.First.Control.Busy is null);
+		finish();
+		await IsPutOffAsync(browser);
+		await Task.Delay(1000);
+		Assert.False(_panel.Restarted);
+
+		(await browser.PostAsync(One + "/stop", null)).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.Restarted);
+	}
+
+	/// <summary>Someone who asked for the update has to hear why it didn't happen. The new version isn't used at the next start, because there is no copy of the data for it.</summary>
+	[Fact]
+	public async Task An_update_that_was_stopped_leaves_nothing_behind()
+	{
+		Publish("99.1.0");
+		var browser = await _panel.SetUpAsync(addonRunning: false);
+		var (began, finish) = Hold("99.1.0");
+		(await browser.PostAsync("/api/panel/update", null)).EnsureSuccessStatusCode();
+		await began.WaitAsync(TimeSpan.FromSeconds(10));
+		var done = new TaskCompletionSource();
+		Assert.Null(_panel.First.Control.Begin($"Backing up", _ => done.Task));
+		finish();
+		await Eventually(() => StateAsync(browser).Result.GetProperty("problem").GetString()?.Contains("Backing up", StringComparison.Ordinal) == true);
+		Assert.Null(new Versions(Data).Newest());
+		Assert.Empty(Directory.GetFileSystemEntries(Programs));
+		done.SetResult();
+	}
+
 	[Fact]
 	public async Task Waits_until_a_server_is_done()
 	{

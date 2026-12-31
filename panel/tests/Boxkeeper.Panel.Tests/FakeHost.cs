@@ -82,9 +82,14 @@ public sealed class FakeHost : IAsyncDisposable
 		await _app.StartAsync();
 	}
 
+	/// <summary>Breaks the connections of everyone who follows the console. From then on they hear nothing, until they connect again.</summary>
 	public void DropConsoles()
 	{
-		foreach (var socket in _listeners.Keys) socket.Abort();
+		foreach (var socket in _listeners.Keys)
+		{
+			_listeners.TryRemove(socket, out _);
+			socket.Abort();
+		}
 	}
 
 	public bool IsHeard => !_listeners.IsEmpty;

@@ -360,6 +360,9 @@ public sealed class FakeInternet : HttpMessageHandler
 	/// <summary>Files to download, by address.</summary>
 	public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Files { get; } = new();
 
+	/// <summary>What the next download from an address waits for.</summary>
+	public System.Collections.Concurrent.ConcurrentDictionary<string, Func<Task>> Before { get; } = new();
+
 	/// <summary>What the next requests get instead of a normal answer.</summary>
 	public System.Collections.Concurrent.ConcurrentQueue<HttpStatusCode> Failures { get; } = new();
 
@@ -375,6 +378,7 @@ public sealed class FakeInternet : HttpMessageHandler
 				Content = new StringContent(Profiles.GetValueOrDefault(steamId) ?? Profile(steamId, "<visibilityState>3</visibilityState><vacBanned>0</vacBanned><tradeBanState>None</tradeBanState><memberSince>September 12, 2003</memberSince>")),
 			};
 		}
+		if (request.RequestUri.Host == "github.com" && Before.TryRemove(request.RequestUri.ToString(), out var before)) await before();
 		if (request.RequestUri.Host == "github.com")
 			return Files.TryGetValue(request.RequestUri.ToString(), out var file) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) } : new HttpResponseMessage(HttpStatusCode.NotFound);
 		var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);

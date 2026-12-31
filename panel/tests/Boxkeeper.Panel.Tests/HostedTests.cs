@@ -221,7 +221,6 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 			_panel.Addon.Emit(Joined("Heard " + i));
 			await Eventually(() => _panel.Joins().Contains("Heard " + i));
 			_host.DropConsoles();
-			await Eventually(() => !_host.IsHeard);
 			_panel.Addon.Emit(Joined("Missed " + i)); // Nobody hears the addon say that there is news.
 			await Eventually(() => _panel.Joins().Contains("Missed " + i), 5);
 		}
