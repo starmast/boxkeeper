@@ -3,6 +3,8 @@
 Run your [s&box](https://sbox.game) servers from your browser and from the game. Boxkeeper is a web panel with an in-game admin addon.
 They share the same ranks, bans and logs.
 
+![The panel's overview: a server that is online, its players, and buttons to warn, kick or ban each of them](docs/images/overview.png)
+
 **This is version 0.9, a first test version.** It has been tried on real s&box servers, but not yet by many people. Please keep
 backups, and see [what hasn't been tested](#not-tested-yet).
 
@@ -33,6 +35,13 @@ backups, and see [what hasn't been tested](#not-tested-yet).
 
 Staff sign in with Steam, and can do in the browser exactly what their rank allows in the game. Servers keep their ranks and bans while the
 panel is off. You can also use [the addon without the panel](docs/install.md#without-the-panel), but it does less.
+
+| | |
+|---|---|
+| ![A player's page with all staff actions, and another account on the same computer that is banned](docs/images/player.png)<br>A player who may be back with another account | ![The log with chat, kills and what was built](docs/images/log.png)<br>Chat, kills and building, to search through |
+| ![Charts of players, processor and memory over a week](docs/images/charts.png)<br>How busy the server was | ![The form for a rank, with its strength and permissions](docs/images/rank-editor.png)<br>Ranks that may do exactly what you choose |
+
+The servers and players in these pictures are made up.
 
 ## Get started
 
