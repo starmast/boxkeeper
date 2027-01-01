@@ -29,6 +29,7 @@ backups, and see [what hasn't been tested](#not-tested-yet).
 - **Updates with one button, or by themselves:** the panel with its addon, and the game server. A version of the panel that doesn't start
   makes way for the one before it. See [updating](docs/install.md#updating)
 - **Rented servers too:** through your host's Pterodactyl panel, SFTP or FTP
+- **[A live connection](docs/install.md#the-live-connection)**, if you add it: the panel and the game tell each other at once, in place of looking now and then
 
 Staff sign in with Steam, and can do in the browser exactly what their rank allows in the game. Servers keep their ranks and bans while the
 panel is off. You can also use [the addon without the panel](docs/install.md#without-the-panel), but it does less.
@@ -61,6 +62,7 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 ## Not tested yet
 
 - A real rented host over the internet. The host panel, SFTP and FTP were tested against real copies of that software
+- [The live connection](docs/install.md#the-live-connection) over the internet with HTTPS. It was tested with a real server and a real player on one computer
 - Starting the panel together with Windows, after really signing in to it
 - Updating the panel from a real release on GitHub. It was tested with a copy of the releases page on the same computer, on Windows, Linux and in Docker
 - Getting the addon from the Steam Workshop instead of from the panel

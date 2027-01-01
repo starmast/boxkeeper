@@ -115,6 +115,7 @@ public sealed class LiveInstallTests : IDisposable
 		Assert.Equal(address, Read().Address);
 		Assert.Contains("use the ports", later.Services.GetRequiredService<LocalDoor>().Problem?.ToString(), StringComparison.Ordinal);
 
+		await later.DisposeAsync(); // Only one panel can use a database.
 		await _panel.Services.GetRequiredService<LocalDoor>().DisposeAsync();
 		await using var last = await _panel.RestartAsync();
 		_ = last.Services;

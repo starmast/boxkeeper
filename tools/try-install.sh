@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Lets a finished download install a new game server with the real SteamCMD, starts it, and waits until the addon answers. Valve's files are about
-# 10 GB, so this isn't part of the normal checks.
+# Lets a finished download install a new game server with the real SteamCMD, starts it, and waits until the addon answers. Then it adds the live
+# connection. Valve's files are about 10 GB, so this isn't part of the normal checks.
 #   tools/try-install.sh <program> [an empty folder for the server]
 set -euo pipefail
 program=$1
@@ -51,6 +51,14 @@ grep -oE '"(map|maxPlayers|game|addon)":("[^"]*"|[0-9]+)' "$folder/state.json"
 du -sh "$server" | cut -f1
 
 call -d '{"text":"This is a test."}' $here/api/servers/s001/commands/announce
+echo
+
+# The server compiles the plugin when it starts again, and the plugin calls the panel.
+call -d '' $here/api/servers/s001/live-connection
+until_true 10 "The live connection is there." is '"isLinked":true'
+until_true 5 "The server is back." is '"status":"online"'
+call $here/api/servers/s001/live-connection
+call -d '{"text":"This is a test through the live connection."}' $here/api/servers/s001/commands/announce
 echo
 call -d '' $here/api/servers/s001/stop
 until_true 3 "The server stopped." is '"status":"offline"'

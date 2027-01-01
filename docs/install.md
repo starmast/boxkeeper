@@ -198,11 +198,12 @@ copy after 30 days. In [a database of your own](database.md), there is no such c
   passwords aren't in them, so if the data folder is lost, you have to enter those passwords and webhooks again.
 - That folder has the keys to your host passwords and webhooks. Keep copies of it as safe as those passwords.
 - On Windows those keys only work for your own account on the same computer. After moving, enter host passwords, server passwords and
-  webhooks again.
+  webhooks again, and add the [live connections](#the-live-connection) again.
 - Backups of a server contain its saved data: ranks, bans, saves, [modules](modules.md) and its settings files. They aren't a copy
   of the panel, and don't contain chat.
-- To remove Boxkeeper on Windows, turn off starting with Windows, and delete its folder. For Linux, see [above](#linux). To take the addon off a server, delete `addons/sandbox/Assets/boxkeeper` and
-  `addons/sandbox/Code/BoxkeeperHardware.cs` there. The addon's data is in `data/<maker>/<gamemode>/boxkeeper`.
+- To remove Boxkeeper on Windows, turn off starting with Windows, and delete its folder. For Linux, see [above](#linux). To take the addon off a server, first
+  **Remove** the [live connection](#the-live-connection) in its settings, if it has one. Then delete `addons/sandbox/Assets/boxkeeper` and
+  `addons/sandbox/Code/BoxkeeperHardware.cs` there, and `mounts/boxkeeper` if that is still there. The addon's data is in `data/<maker>/<gamemode>/boxkeeper`.
 
 ## Options
 

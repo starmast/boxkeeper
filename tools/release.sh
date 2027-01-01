@@ -47,6 +47,8 @@ cp -r addon/modules dist/release/addon/optional/modules
 # The plugin for the live connection, without a key. The panel gives it out with one. See "The live connection" in docs/install.md.
 mkdir -p dist/release/addon/optional/mounts
 cp -r addon/plugin/mount dist/release/addon/optional/mounts/boxkeeper
+cp packaging/README-addon.txt dist/release/addon/optional/README.txt
+cp LICENSE dist/release/addon/optional/
 
 cd dist/release
 (cd addon && "$python" -m zipfile -c ../boxkeeper-$version-addon-sandbox.zip addons optional)

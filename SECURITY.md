@@ -74,4 +74,7 @@ Only the newest version gets fixes.
 - **Someone knows the recovery password:** change it there. That ends every session that used it.
 - **Someone had a rank they shouldn't have:** take it away under Staff and ranks, then look at Activity for what they did.
 - **A key for your own tools leaked:** Panel settings, **Keys for your own tools**, **Remove**. It stops working at once. The log shows what it did.
-- **Someone may have read the panel's data folder:** change your host passwords, API keys, server password, Steam token and Discord webhooks.
+- **Someone may know the key of a live connection**, such as through a harmful addon on that server: **Remove** it in the server's settings and add it again.
+  That makes a new key, and the old one stops working at once.
+- **Someone may have read the panel's data folder:** change your host passwords, API keys, server password, Steam token and Discord webhooks, and make
+  new keys for your live connections in the same way.
