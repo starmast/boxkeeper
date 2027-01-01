@@ -54,6 +54,13 @@ public sealed partial record ServerConfig
 	/// <summary>Install new versions of the server by itself, when nobody is playing.</summary>
 	public bool AutoUpdate { get; init; }
 
+	/// <summary>What the plugin for the live connection shows when it calls this panel. Empty when the server doesn't have it from the panel.</summary>
+	public string LinkKey { get; init; } = "";
+
+	/// <summary>The key that a plugin needs to be taken for this server's, or empty. A server that only the plugin reaches keeps it with its address.</summary>
+	[JsonIgnore]
+	public string PluginKey => Host is { Kind: "plugin" } host ? host.Secret : LinkKey;
+
 	// What the panel does for it
 
 	public int KeepBackups { get; init; } = 10;
@@ -61,7 +68,7 @@ public sealed partial record ServerConfig
 	public List<Webhook> Webhooks { get; init; } = [];
 
 	/// <summary>Everything that must never be shown, such as in the console.</summary>
-	public IEnumerable<string> Secrets() => new[] { Password, Token, Host?.Secret ?? "" }.Concat(Webhooks.Select(w => w.Url)).Where(s => s != "");
+	public IEnumerable<string> Secrets() => new[] { Password, Token, LinkKey, Host?.Secret ?? "" }.Concat(Webhooks.Select(w => w.Url)).Where(s => s != "");
 
 	[GeneratedRegex(@"^[a-z0-9_]{1,60}\.[a-z0-9_]{1,60}\z")]
 	private static partial Regex Ident { get; }

@@ -51,6 +51,14 @@ public sealed record Patience
 	/// <summary>Before working out again who has played long enough for a rank, while nobody joins.</summary>
 	public TimeSpan Playtime { get; init; } = TimeSpan.FromMinutes(1);
 
+	// Servers with the plugin
+
+	/// <summary>After the addon last sent its snapshot by itself before the panel goes back to looking at the files.</summary>
+	public TimeSpan Pushes { get; init; } = TimeSpan.FromSeconds(10);
+
+	/// <summary>For the plugin to answer, where the same can be done over the normal connection.</summary>
+	public TimeSpan Plugin { get; init; } = TimeSpan.FromSeconds(3);
+
 	// Servers at a game host
 
 	/// <summary>Between looks over SFTP or FTP.</summary>

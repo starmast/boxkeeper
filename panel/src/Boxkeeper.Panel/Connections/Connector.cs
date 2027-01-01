@@ -20,8 +20,12 @@ public sealed class Connector(Patience patience, IHttpClientFactory http, Plugin
 	public IServerConnection Connect(Func<ServerConfig> config)
 	{
 		var now = config();
-		if (now.Kind == "plugin") return new PluginConnection(plugins, now.Id, patience.Poll);
-		return now.Host is { } host ? Connect(host) : new LocalConnection(now.Folder, () => config().Arguments(), patience.Poll, loggers.CreateLogger<LocalPower>());
+		IServerConnection normal = now.Kind == "plugin" ? new PluginConnection(plugins, now.Id, patience.Poll)
+			: now.Host is { } host ? Connect(host)
+			: new LocalConnection(now.Folder, () => config().Arguments(), patience.Poll, loggers.CreateLogger<LocalPower>());
+
+		// Always, because the plugin can come later. Connecting again would stop a server on this computer.
+		return new LinkedConnection(normal, plugins, now.Id, patience);
 	}
 
 	private IServerConnection Connect(HostAddress host) => host.Kind == "pterodactyl"

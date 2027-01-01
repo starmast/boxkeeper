@@ -1,6 +1,4 @@
-import { useState } from 'react'
-import { post, type HostKind } from './api'
-import { useFrame } from './frame'
+import { save, type HostKind } from './api'
 import { t } from './texts'
 import { Check, Choices, Field, useRun } from './ui'
 
@@ -45,49 +43,27 @@ export function HostKindChoice({ value, onChange }: { value: HostKind; onChange:
         pterodactyl: t('Best choice if you manage the server on a Pterodactyl or Pelican panel. Gives you the console, and buttons to start and stop.'),
         sftp: t('Works with nearly every host. Bans, ranks, reports and backups work, but the console and the start and stop buttons stay at your host.'),
         ftp: t('Like SFTP, but older and slower. Choose SFTP if your host has both.'),
-        plugin: t('For when nothing else works. The server calls this panel by itself. You put a small program in its files and change how it starts.'),
+        plugin: t('For when nothing else works. The server calls this panel by itself. You put a small program in its files.'),
       }[value]}</small>
     </div>
   )
 }
 
-type PluginFile = { file: string; path: string }
-
-/** What an owner has to do on the server. Making the file also makes a new key, so this only happens when they ask for it. */
+/** What an owner has to do on the server. Each download has a new key in it, which ends the old one. */
 export function PluginSteps({ server, game }: { server: string; game: string }) {
-  const { say } = useFrame()
-  const [made, setMade] = useState<PluginFile | null>(null)
   const { busy, error, run } = useRun()
-  const isSandbox = game === 'facepunch.sandbox'
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text)
-    say({ status: 'done', message: t('Copied.') })
-  }
-  if (!made)
-    return (
-      <>
-        {error}
-        <div className="row"><button type="button" disabled={busy} onClick={() => void run(async () => setMade(await post<PluginFile>(`/servers/${server}/link`)))}>{t('Make a key and show the steps')}</button></div>
-      </>
-    )
   return (
     <ol className="steps">
       <li>
-        <p>{t('Put the plugin in {0} on the server.', <span className="code">{isSandbox ? 'addons/sandbox/Code' : t("the Code folder of your gamemode's project")}</span>)}</p>
-        <a className="button" href="/api/plugin" download>{t('Download the plugin')}</a>
-      </li>
-      <li>
-        <p>{t('Make the file {0} on the server, with this in it. The key is never shown again.', <span className="code">{made.path}</span>)}</p>
-        <pre className="code">{made.file}</pre>
-        <button type="button" onClick={() => void run(() => copy(made.file))}>{t('Copy')}</button>
+        <p>{t('Download the plugin. The key of this server is in it, so keep it to yourself.')}</p>
+        <button type="button" disabled={busy} onClick={() => void run(() => save(`/servers/${server}/plugin`, 'POST'))}>{t('Download the plugin')}</button>
         {error}
       </li>
       <li>
-        <p>
-          {t("In the server's start command, replace {0} with {1} and the whole path of {2}. Then restart the server.", <span className="code">+game {game}</span>, <span className="code">{'+game'}</span>, <span className="code">{isSandbox ? 'addons/sandbox/sandbox.sbproj' : t("your gamemode's .sbproj file")}</span>)}
-        </p>
-        <small>{t("The gamemode is then built from the files on the server. If it ever doesn't start after a game update, delete the plugin and restart.")}</small>
+        <p>{t("Unpack it in the server's folder, the one with sbox-server in it. Its files go into the folders {0} and {1} there.", <span className="code">mounts</span>, <span className="code">data</span>)}</p>
+        <small>{t('This one is for the gamemode {0}. If you change that later, download the plugin again.', <span className="code">{game}</span>)}</small>
       </li>
+      <li><p>{t('Restart the server.')}</p></li>
     </ol>
   )
 }

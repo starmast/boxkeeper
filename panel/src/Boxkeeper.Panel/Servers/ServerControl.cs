@@ -1,4 +1,5 @@
 using Boxkeeper.Panel.Connections;
+using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Storage;
 
@@ -8,7 +9,9 @@ namespace Boxkeeper.Panel.Servers;
 /// Everything that starts, stops or replaces a server. Only one of these runs at a time, so an update can't meet a restart
 /// or a restore halfway.
 /// </summary>
-public sealed class ServerControl(GameServer server, SteamCmd steam, Backups backups, Patience patience, TimeProvider clock, ILogger logger) : IDisposable
+/// <param name="change">Changes the server's settings.</param>
+public sealed class ServerControl(
+	GameServer server, SteamCmd steam, Backups backups, PluginAddress plugins, Func<Func<ServerConfig, ServerConfig>, Task> change, Patience patience, TimeProvider clock, ILogger logger) : IDisposable
 {
 	private const int MostCrashes = 3;
 	private static readonly TimeSpan CrashWindow = TimeSpan.FromMinutes(10);
@@ -55,7 +58,12 @@ public sealed class ServerControl(GameServer server, SteamCmd steam, Backups bac
 	{
 		if (server.Power is not { } power) return;
 		power.Crashed += () => _ = AfterCrashAsync();
-		power.Line += line => { if (AddonInstaller.IsCompileError(ConsoleLog.Clean(line))) _ = AfterCompileErrorAsync(); };
+		power.Line += line =>
+		{
+			line = ConsoleLog.Clean(line);
+			if (AddonInstaller.IsCompileError(line)) _ = AfterCompileErrorAsync();
+			else if (PluginInstaller.IsCompileError(line)) NoticeUnfitPlugin();
+		};
 	}
 
 	/// <summary>Does something that takes a while, without anyone waiting for it. Returns why it can't start, or null.</summary>
@@ -121,6 +129,8 @@ public sealed class ServerControl(GameServer server, SteamCmd steam, Backups bac
 			await PutAddonAsync(cancel);
 			server.Log("panel.addon", null, $"The addon was updated to {AddonInstaller.Version}.");
 		}
+		await UpdatePluginAsync(cancel);
+		IsPluginUnfit = false;
 		await Power.StartAsync(cancel);
 	}
 
@@ -143,6 +153,89 @@ public sealed class ServerControl(GameServer server, SteamCmd steam, Backups bac
 	{
 		await AddonInstaller.InstallAsync(server.Files, server.Config, cancel);
 		await Modules.UpdateAsync(server, cancel);
+		await UpdatePluginAsync(cancel);
+	}
+
+	/// <summary>Whether the server said that the plugin for the live connection doesn't fit this version of the game. It runs without it then.</summary>
+	public bool IsPluginUnfit { get; private set; }
+
+	private void NoticeUnfitPlugin()
+	{
+		IsPluginUnfit = true;
+		if (server.IsNews("plugin-unfit", PluginInstaller.Label)) // Not at every start.
+			server.Log("panel.problem", null, $"The live connection doesn't fit this version of the game, so the panel uses the server's files instead. The next version of Boxkeeper brings it back.");
+		server.Announce("server");
+	}
+
+	/// <summary>Puts the plugin for the live connection on the server, with a new key. Restarts a server that the panel started.</summary>
+	public Text? AddPlugin(Actor by) => PluginInstaller.Problem(server.Config) ?? Begin($"Adding the live connection", async cancel =>
+	{
+		// Before the server stops for it.
+		var address = await plugins.ForAsync(server.Config, cancel);
+		if (await PluginInstaller.ProblemAsync(server.Files, cancel) is { } problem) throw new ProblemException(problem);
+
+		var wasRunning = server.Power?.IsRunning ?? false;
+		if (wasRunning)
+		{
+			await TellPlayersAsync($"The server is restarting. Come back in a minute.", cancel);
+			await Power.StopAsync(cancel);
+		}
+		try
+		{
+			var key = PluginLinks.NewKey();
+			await PluginInstaller.InstallAsync(server.Files, cancel);
+			foreach (var folder in await SettingsFoldersAsync(cancel)) await PluginInstaller.PointAsync(server.Files, folder, address, key, cancel);
+			await change(c => c with { LinkKey = key });
+			server.Log("panel.addon", by, $"{by.Name} added the live connection.");
+		}
+		finally { if (wasRunning) await PowerOnAsync(cancel); }
+	});
+
+	/// <summary>Takes the plugin for the live connection off the server. The link ends at once, and the server needs no restart.</summary>
+	public Text? RemovePlugin(Actor by) => Begin($"Removing the live connection", async cancel =>
+	{
+		await PluginInstaller.RemoveAsync(server.Files, await SettingsFoldersAsync(cancel), cancel);
+		await change(c => c with { LinkKey = "" });
+		server.Log("panel.addon", by, $"{by.Name} removed the live connection.");
+	});
+
+	/// <summary>Where the plugin looks for its settings: in the gamemode that runs now, and the one that starts next if that is another one.</summary>
+	private async Task<IReadOnlyList<string>> SettingsFoldersAsync(CancellationToken cancel)
+	{
+		var now = await server.AddonFolderAsync(cancel);
+		return ServerConfig.IsIdent(server.Config.Game) && AddonFiles.FolderOf(server.Config.Game) is var next && next != now ? [now, next] : [now];
+	}
+
+	/// <summary>
+	/// Keeps the plugin as new as the panel, and tells it where the panel is now. Only where someone has added it. Nothing depends on it, so if this goes
+	/// wrong, the server starts all the same.
+	/// </summary>
+	private async Task UpdatePluginAsync(CancellationToken cancel)
+	{
+		if (server.Config is not { LinkKey: not "" and var key }) return;
+		try
+		{
+			var state = await PluginInstaller.LookAsync(server.Files, cancel);
+			if (state == AddonInstaller.State.None) return; // Someone took it away.
+			if (state == AddonInstaller.State.Old) await PluginInstaller.InstallAsync(server.Files, cancel);
+			var address = await plugins.ForAsync(server.Config, cancel);
+			foreach (var folder in await SettingsFoldersAsync(cancel)) await PluginInstaller.PointAsync(server.Files, folder, address, key, cancel);
+		}
+		catch (Exception e) when (e is ProblemException or IOException or UnauthorizedAccessException)
+		{
+			server.Log("panel.problem", null, $"The live connection couldn't be prepared, so the panel uses the server's files instead. {e.Said()}");
+		}
+	}
+
+	/// <summary>For a server on this computer that may be running already when the panel starts: lets its plugin call, if it has one.</summary>
+	public async Task AwaitPluginAsync()
+	{
+		try
+		{
+			var address = await plugins.ForAsync(server.Config, _closing.Token);
+			foreach (var folder in await SettingsFoldersAsync(_closing.Token)) await PluginInstaller.PointAsync(server.Files, folder, address, server.Config.LinkKey, _closing.Token);
+		}
+		catch (Exception e) when (e is ProblemException or IOException or UnauthorizedAccessException or OperationCanceledException) { logger.LogInformation("The plugin of {Server} can't call now: {Problem}", server.Id, e.Message); }
 	}
 
 	/// <summary>Puts the addon on the server, or updates it. Restarts a running server.</summary>

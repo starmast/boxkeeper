@@ -242,11 +242,12 @@ in it loses their rank. The addon ignores ranks that have permissions meant for 
 
 ## Plugin link
 
-The optional plugin passes these same files along, so nothing above changes. It opens a web socket to the panel's `/api/link` with
-the headers `Authorization: Bearer <key>`, `X-Boxkeeper-Game: <maker>.<game>` and `X-Boxkeeper-Plugin: 1`, the version of this link. The
-address and key are in `link.json` in this folder, which the server's owner copies from the panel.
+The optional plugin passes these same files along, so nothing above changes. The files stay the record. The link only saves both sides the
+waiting. The plugin opens a web socket to the panel's `/api/link` with the headers `Authorization: Bearer <key>`,
+`X-Boxkeeper-Game: <maker>.<game>` and `X-Boxkeeper-Plugin: 2`, the version of this link. The address and key are in `link.json` in this folder,
+which the panel makes.
 
-Then the panel asks and the plugin answers, one JSON text message each. Paths are relative to `data/<maker>/<game>/`.
+Every message is one JSON text. Paths are relative to `data/<maker>/<game>/`. The panel asks, and the plugin answers with the same `id`:
 
 | The panel sends | The plugin answers |
 |---|---|
@@ -254,16 +255,38 @@ Then the panel asks and the plugin answers, one JSON text message each. Paths ar
 | `{"id":2,"do":"list","path":"boxkeeper/events"}` | `{"id":2,"files":[{"name":"17984000001235f2c9a7b-000000.msg","folder":false,"size":310}]}` |
 | `{"id":3,"do":"write","path":"boxkeeper/inbox/1-a.msg","data":"<base64>"}` | `{"id":3}` |
 | `{"id":4,"do":"delete","path":"boxkeeper/inbox","names":["1-a.msg"]}` | `{"id":4}` |
+| `{"id":5,"do":"hello"}`, every 10 seconds | `{"id":5}` |
 
 If something goes wrong, the answer has an `error` in words. The panel never sends more than 1 MB at once, because the plugin
-then closes the link. A second link with the same key replaces the first.
+then closes the link.
+
+**To the server:** after a write into `boxkeeper/inbox/`, the addon looks there in the next frame, not at its next regular look.
+
+**To the panel:** while the link is open, the addon writes down what happened within 0.05 seconds, not at its next regular round. When it has written a
+file, the plugin sends it without being asked:
+
+`{"do":"push","path":"boxkeeper/snapshot.msg","data":"<base64>"}`
+
+- This is done for `snapshot.msg`, `about.msg`, the files in `events/`, and in `state/` for `ranks`, `bans`, `gags`, `mutes`, `jails`, `history`,
+  `reports` and `settings`. The panel ignores every other path.
+- Above 4 MB there is no `data`. The panel then asks for the file if it needs it.
+- While a file waits to be sent, a newer copy takes its place, at the end of the line. The snapshot is written last, so everything that it mentions
+  has arrived when it does.
+- The panel trusts these copies for as long as snapshots keep coming. After 10 seconds without one it reads the files again. The
+  event numbers show what it missed.
+
+**When the link ends**, the panel goes on with its normal connection to the server, if it has one. A command that may have been lost on the way is
+written there again with the same ID, so it still runs once. The plugin calls again after 1, 2, 4 and up to 30 seconds. It also does that when the panel
+was silent for 30 seconds.
+
+A second link with the same key replaces the first. Version 1 of the plugin, which sends nothing by itself, still works, but not next to a newer one.
 
 ## Trust
 
 Any program or addon that can write to this folder can send commands as anyone. That is the same level of trust as any
 other addon installed on the server. They can also read the key in `link.json`. With it, someone could pretend to be this one
-server to the panel, but not sign in or reach other servers. Backups leave the key out. If it leaked, make a new one in the
-panel.
+server to the panel, but not sign in or reach other servers. Backups leave the key out. If it leaked, remove the live
+connection in the panel and add it again, which makes a new one.
 
 ## Samples
 

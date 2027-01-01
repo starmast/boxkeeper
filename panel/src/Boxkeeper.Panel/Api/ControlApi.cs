@@ -1,6 +1,7 @@
 using System.Text;
 using Boxkeeper.Panel.Auth;
 using Boxkeeper.Panel.Connections;
+using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Servers;
 
 namespace Boxkeeper.Panel.Api;
@@ -38,6 +39,10 @@ public static class ControlApi
 			version = AddonInstaller.Version, running = h.Game.Status == ServerStatus.Online ? h.Game.Snapshot?.Addon : null, problem = AddonInstaller.Problem(h.Game.Config),
 		})).Needs("panel.server");
 		server.MapPost("/addon", (Here h) => Begun(h.Control.InstallAddon(h.User.Actor))).Needs("panel.server");
+
+		server.MapGet("/live-connection", Live).Needs("panel.server");
+		server.MapPost("/live-connection", (Here h) => Begun(h.Control.AddPlugin(h.User.Actor))).Needs("panel.server");
+		server.MapDelete("/live-connection", (Here h) => Begun(h.Control.RemovePlugin(h.User.Actor))).Needs("panel.server");
 
 		server.MapGet("/console", (Here h, long? after) => h.Game.Console.Since(after ?? 0)).Needs("panel.console");
 		server.MapPost("/console", Type).Needs("panel.console");
@@ -103,6 +108,17 @@ public static class ControlApi
 			h.Game.Log("panel.webhooks", h.User.Actor, $"{h.User.Name} removed a Discord webhook.");
 			return Results.NoContent();
 		}).Needs("panel.settings");
+	}
+
+	/// <summary>How the live connection is doing. One that the panel didn't add doesn't count as added.</summary>
+	private static async Task<IResult> Live(Here h, PluginLinks links, PluginAddress plugins, CancellationToken cancel)
+	{
+		var (config, link) = (h.Game.Config, links.Find(h.Game.Id));
+		var isAdded = config.LinkKey != "" && await PluginInstaller.LookAsync(h.Game.Files, cancel) != AddonInstaller.State.None;
+
+		// For a server on this computer, trying is the only way to find out whether the panel can be reached. So that isn't a reason not to try.
+		var problem = PluginInstaller.Problem(config) ?? (config.IsLocal && !isAdded ? null : plugins.ProblemFor(config)) ?? (isAdded ? null : await PluginInstaller.ProblemAsync(h.Game.Files, cancel));
+		return Results.Ok(new { isAdded, isConnected = link is not null, isOld = link is { Version: < PluginLinks.Live }, isUnfit = link is null && h.Control.IsPluginUnfit, problem });
 	}
 
 	private static IResult Begun(Text? problem) => problem is null ? Results.Accepted() : Results.Conflict(new Problem(problem));

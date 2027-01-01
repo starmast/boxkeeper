@@ -10,6 +10,7 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 	BoxkeeperChat _chat;
 
 	double _nextPoll;
+	double _nextUrgent;
 	double _nextSnapshot;
 	double _nextTidy;
 	string _lastError;
@@ -26,12 +27,19 @@ public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener
 
 	void Tick()
 	{
-		if ( Scene.IsEditor || !Game.IsPlaying || RealTime.NowDouble < _nextPoll ) return;
-		_nextPoll = RealTime.NowDouble + 0.25;
+		if ( Scene.IsEditor || !Game.IsPlaying ) return;
+		var isTime = RealTime.NowDouble >= _nextPoll;
+		if ( !isTime && !IsUrgent() ) return;
+		if ( isTime ) _nextPoll = RealTime.NowDouble + 0.25;
 		if ( Networking.IsActive && !Networking.IsHost ) return;
+		_nextUrgent = RealTime.NowDouble + 0.05;
 		Work();
-		if ( Ready ) Attempt( "running the modules", _server.Modules.Tick ); // Last, because one that never comes back ends the tick.
+		if ( Ready && isTime ) Attempt( "running the modules", _server.Modules.Tick ); // Last, because one that never comes back ends the tick.
 	}
+
+	/// <summary>Whether the panel has just asked for something, or would hear at once about what has just happened. Without a live connection, never.</summary>
+	bool IsUrgent() =>
+		BoxkeeperLive.TakeWake() || (Ready && _server.Bridge.IsWaiting && RealTime.NowDouble >= _nextUrgent && BoxkeeperLive.State() == "open");
 
 	void Work()
 	{

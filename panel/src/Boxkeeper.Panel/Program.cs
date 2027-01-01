@@ -138,7 +138,8 @@ builder.Services.AddSingleton(ReleaseSource.Find(builder.Configuration["Updates"
 builder.Services.AddSingleton<Restarting>();
 builder.Services.AddSingleton(new StartWithWindows(args, Launcher.InstalledProgram, data));
 builder.Services.AddSingleton<PluginLinks>();
-builder.Services.AddSingleton(new PluginAddress(publicUrl));
+builder.Services.AddSingleton(s => new LocalDoor(s, LocalDoor.UsualPorts, s.GetRequiredService<ILogger<LocalDoor>>()));
+builder.Services.AddSingleton(s => new PluginAddress(publicUrl, s.GetRequiredService<LocalDoor>()));
 builder.Services.AddSingleton(new AppealAddress(publicUrl));
 builder.Services.AddSingleton<Connector>();
 builder.Services.AddSingleton<SharingStore>();
@@ -216,7 +217,7 @@ app.UseProblems();
 app.UseForgeryCheck();
 app.UseAuthentication();
 app.UseRateLimiter();
-app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15), KeepAliveTimeout = TimeSpan.FromSeconds(20) }); // For the plugin.
+app.UseWebSockets(PluginApi.Sockets);
 SessionApi.Map(app);
 PanelApi.Map(app);
 PluginApi.Map(app);

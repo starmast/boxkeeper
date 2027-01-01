@@ -183,6 +183,7 @@ public sealed class DebugLogs(ProblemReport report, FileLog log, Database databa
 		Line("Last ended", power?.StoppedAt is { } stopped ? Time(stopped.ToUnixTimeSeconds()) : null);
 		Line("Last crash", power?.LastFailure);
 		Line("Connection", game.Trouble);
+		Line("Live connection", config.LinkKey == "" ? null : game.IsLinked ? "connected" : "added, but not connected");
 		Line("Addon", game.AddonProblem);
 
 		void Part(string title, IEnumerable<string> lines)

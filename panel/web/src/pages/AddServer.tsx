@@ -83,7 +83,7 @@ function PluginForm({ onAdded }: { onAdded: (id: string) => void }) {
     <form onSubmit={submit}>
       <div className="columns">
         <Field label={t('Server name')} help={t('Only used in this panel.')}><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder={t('My rented server')} required /></Field>
-        <Field label={t('Gamemode')} help={t('Sandbox, or a gamemode whose source you have.')}><input className="code" value={game} onChange={(e) => setGame(e.target.value)} spellCheck={false} required /></Field>
+        <Field label={t('Gamemode')} help={t('Such as facepunch.sandbox.')}><input className="code" value={game} onChange={(e) => setGame(e.target.value)} spellCheck={false} required /></Field>
       </div>
       {error}
       <div className="row"><button className="primary" disabled={busy}>{t('Add server')}</button></div>

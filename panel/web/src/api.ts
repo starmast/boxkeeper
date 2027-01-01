@@ -52,6 +52,8 @@ export type Server = {
   kind: Kind
   canPower: boolean
   hearsConsole: boolean
+  /** The server's plugin is connected to the panel. */
+  isLinked: boolean
   startedHere: boolean
   startedAt: number | null
   needsRestart: boolean
@@ -209,8 +211,8 @@ export const post = <T = void>(path: string, body: unknown = {}) => request<T>('
 export const remove = <T = void>(path: string) => request<T>('DELETE', path)
 
 /** Has the browser save a file. Unlike a link, this can take a while and says what went wrong. */
-export async function save(path: string) {
-  const response = await ask('GET', path)
+export async function save(path: string, method = 'GET') {
+  const response = await ask(method, path)
   const link = document.createElement('a')
   link.download = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'boxkeeper.zip'
   link.href = URL.createObjectURL(await response.blob())

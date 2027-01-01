@@ -4,9 +4,9 @@ namespace FakeServer;
 
 /// <summary>
 /// A pretend server with a few players. Typing "quit" stops it, "crash" ends it badly and "silent" stops the addon answering.
-/// The start options +crash and +silent do the same from the beginning, and with
-/// +newer it is a version of the game that the compiled part of the addon doesn't fit. With +badquit it crashes while it closes. With +empty nobody is playing, and +busy is a full server. It also pretends to be SteamCMD, which "installs"
-/// this same program, and a downloaded version of the panel.
+/// The start options +crash and +silent do the same from the beginning. With +newer it is a version of the game that the compiled part of the addon
+/// doesn't fit, and +unfit is the same for the plugin. With +badquit it crashes while it closes. With +empty nobody is playing, and +busy is a full
+/// server. It also pretends to be SteamCMD, which "installs" this same program, and a downloaded version of the panel.
 /// </summary>
 internal static class FakeServerProgram
 {
@@ -32,6 +32,13 @@ internal static class FakeServerProgram
 			Console.WriteLine("16:42:58 Generic  Error | 'SystemInfo' does not contain a definition for 'Gpu' - BoxkeeperHardware.cs:24,80");
 			while (Console.ReadLine() is { } typed && typed != "quit") { }
 			return 0;
+		}
+
+		if (args.Contains("+unfit") && File.Exists(Path.Combine(AppContext.BaseDirectory, "mounts", "boxkeeper", "boxkeeper.sbproj")))
+		{
+			Console.WriteLine("00:48:25 Generic  Compile of 'local.boxkeeper' Failed:");
+			Console.WriteLine("00:48:25 Generic  Error | 'WebSocket' does not contain a definition for 'Send' - BoxkeeperSocket.cs:21,52");
+			Console.WriteLine("00:48:25 Generic  Failed to compile mount: Boxkeeper");
 		}
 
 		using var addon = new FakeAddon(AppContext.BaseDirectory);
@@ -116,6 +123,7 @@ internal static class FakeSteamCmd
 		Directory.CreateDirectory(Path.Combine(folder, "steamapps"));
 		File.WriteAllText(Path.Combine(folder, "steamapps", "appmanifest_1892930.acf"), Manifest);
 
+		Directory.CreateDirectory(Path.Combine(folder, "mounts", "quake"));
 		Directory.CreateDirectory(Path.Combine(folder, "addons", "sandbox", "Code"));
 		File.WriteAllText(Path.Combine(folder, "addons", "sandbox", "Code", "Player.cs"), "// The real one is longer.");
 		File.WriteAllText(Path.Combine(folder, "addons", "sandbox", "sandbox.sbproj"), "{}");

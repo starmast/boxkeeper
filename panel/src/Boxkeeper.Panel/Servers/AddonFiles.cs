@@ -9,7 +9,8 @@ namespace Boxkeeper.Panel.Servers;
 /// The addon's own folder on a server. Each gamemode has a separate data folder, data/(maker)/(game), so the addon's files
 /// move when the server changes gamemode. The one with the newest heartbeat is the one in use.
 /// </summary>
-public sealed class AddonFiles(IServerFiles files, Func<string> game, TimeSpan lookAgain)
+/// <param name="known">Says where the folder is, as long as the connection knows that without looking.</param>
+public sealed class AddonFiles(IServerFiles files, Func<string> game, TimeSpan lookAgain, Func<string?>? known = null)
 {
 	private const string Heartbeat = "snapshot.msg";
 
@@ -18,6 +19,7 @@ public sealed class AddonFiles(IServerFiles files, Func<string> game, TimeSpan l
 
 	public async Task<string> FolderAsync(CancellationToken cancel)
 	{
+		if (known?.Invoke() is { } place) return place;
 		if (_folder is not null && Stopwatch.GetElapsedTime(_lookedAt) < lookAgain) return _folder;
 		_lookedAt = Stopwatch.GetTimestamp();
 		return _folder = await ChooseAsync(cancel);

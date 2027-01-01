@@ -30,13 +30,13 @@
     <AssemblyMetadata Include="Repository" Value="$(GITHUB_REPOSITORY)" />
   </ItemGroup>
 
-  <!-- The addon, which the panel puts on servers, its optional modules, the compiled part that recognises hardware, and the optional plugin, which owners can download from the panel. -->
+  <!-- The addon, which the panel puts on servers, its optional modules, the compiled part that recognises hardware, and the plugin for the live connection. -->
   <ItemGroup>
     <EmbeddedResource Include="../../../addon/core/**/*.csx" LogicalName="addon/core/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromManifest="true" />
     <EmbeddedResource Include="../../../addon/games/sandbox/**/*.csx" LogicalName="addon/games/sandbox/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromManifest="true" />
     <EmbeddedResource Include="../../../addon/modules/*/module.*" LogicalName="addon/modules/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromManifest="true" />
     <EmbeddedResource Include="../../../addon/plugin/BoxkeeperHardware.cs" LogicalName="BoxkeeperHardware.cs" ExcludeFromManifest="true" />
-    <EmbeddedResource Include="../../../addon/plugin/BoxkeeperPlugin.Server.cs" LogicalName="BoxkeeperPlugin.Server.cs" ExcludeFromManifest="true" />
+    <EmbeddedResource Include="../../../addon/plugin/mount/**/*" LogicalName="addon/plugin/mount/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromManifest="true" />
   </ItemGroup>
 
   <!-- The translations, which the addon and the web pages use too. -->

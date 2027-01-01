@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { post, type HostKind, type Kind } from '../api'
+import { post, remove, type HostKind, type Kind } from '../api'
 import { useCommands, useServer } from '../commands'
 import { useAct, useFrame } from '../frame'
 import { HostFields, hostKinds, newHost, PluginSteps, toRequest, type Findings, type Host } from '../host'
@@ -14,6 +14,7 @@ export function SettingsPage() {
     <>
       {can('panel.settings') && <StartSettings />}
       {can('panel.server') && <Addon />}
+      {can('panel.server') && server.kind !== 'plugin' && <LiveConnection />}
       {can('panel.server') && server.kind === 'local' && <Version />}
       {command('settings.set') && <AddonSettings />}
       {command('whitelist.add') && <Whitelist />}
@@ -80,9 +81,12 @@ function RentedForm({ config }: { config: Config }) {
 }
 
 function PluginCard({ game }: { game: string }) {
-  const { server } = useServer()
+  const { path, server } = useServer()
+  const { data, reload } = useData<LiveState>(path + '/live-connection', 'servers')
+  useReloadAfterWork(reload)
   return (
-    <Panel title={t('Plugin on the server')} note={server.status === 'online' ? t('Connected. A new key ends this until the file on the server is replaced.') : t('Not connected. A new key replaces the one on the server.')}>
+    <Panel title={t('Plugin on the server')} note={data?.isOld ? t("An older plugin is connected. It works, but the panel hears from the server later. Download the new one, and delete {0} from the gamemode's Code folder.", <span className="code">BoxkeeperPlugin.Server.cs</span>)
+      : server.isLinked ? t('Connected. After a new download, this ends until the new files are on the server.') : t('Not connected. Only the newest download works.')}>
       <PluginSteps server={server.id} game={game} />
     </Panel>
   )
@@ -168,10 +172,10 @@ function Secret({ label, isSet, value, onChange, help }: { label: string; isSet:
   return <Field label={label} optional help={help}><input className="code" value={value ?? ''} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} maxLength={64} /></Field>
 }
 
-/** Loads again when the panel is done with this server, or the server came up or went down. */
+/** Loads again when the panel is done with this server, or the server or its plugin came or went. */
 function useReloadAfterWork(reload: () => void) {
   const { server } = useServer()
-  const now = `${server.busy} ${server.status}`
+  const now = `${server.busy} ${server.status} ${server.isLinked}`
   const before = useRef(now)
   useEffect(() => {
     if (before.current === now) return
@@ -201,6 +205,36 @@ function Addon() {
   return (
     <Panel title={t('Boxkeeper addon')} note={<>{data.state !== 'current' && running}{text[data.state]}</>}
       action={data.state !== 'current' && <button className="primary" disabled={server.busy !== null} onClick={install}>{data.state === 'none' ? t('Install') : t('Update')}</button>} />
+  )
+}
+
+type LiveState = { isAdded: boolean; isConnected: boolean; isOld: boolean; isUnfit: boolean; problem: string | null }
+
+/** The plugin that makes the connection quick. Only added when someone asks for it here. */
+function LiveConnection() {
+  const { path, server } = useServer()
+  const { open } = useFrame()
+  const { data, error, reload } = useData<LiveState>(path + '/live-connection', 'servers')
+  useReloadAfterWork(reload)
+  if (!data) return <Panel title={t('Live connection')}><Loading error={error} /></Panel>
+  const add = () => open((close) => (
+    <Ask title={t('Add the live connection?')} action={t('Add')} run={() => post(path + '/live-connection')} onClose={close}>
+      <p>{t('The panel puts a small program into the folder {0} on the server. It stays apart from the gamemode, and players download nothing.', <span className="code">mounts/boxkeeper</span>)}</p>
+      <p>{server.startedHere ? t('The server restarts.') : server.canPower ? t('It is used from the next start.') : t('It starts working once you restart the server at your host.')}{server.startedHere && server.players.length > 0 && <> {t('Everyone who is playing will be disconnected.')}</>}</p>
+    </Ask>
+  ))
+  const take = () => open((close) => (
+    <Ask title={t('Remove the live connection?')} action={t('Remove')} danger run={() => remove(path + '/live-connection')} onClose={close}>
+      <p>{t("The panel then uses only the server's files again. The server doesn't restart.")}</p>
+    </Ask>
+  ))
+  const note = !data.isAdded ? data.problem ?? t("Bans and commands reach the server at once, and the panel sees at once what happens there. Without it, the panel looks at the server's files every now and then.")
+    : data.isConnected ? t("Connected. If it ever drops, the panel goes on with the server's files.")
+      : data.isUnfit ? t("It doesn't fit this version of the game, so the panel uses the server's files. The next version of Boxkeeper brings it back.")
+        : data.problem ?? (server.status === 'online' ? t("Not connected, so the panel uses the server's files. If it was just added, restart the server.") : t('It connects when the server runs.'))
+  return (
+    <Panel title={t('Live connection')} note={note}
+      action={data.isAdded ? <button disabled={server.busy !== null} onClick={take}>{t('Remove')}</button> : !data.problem && <button className="primary" disabled={server.busy !== null} onClick={add}>{t('Add')}</button>} />
   )
 }
 

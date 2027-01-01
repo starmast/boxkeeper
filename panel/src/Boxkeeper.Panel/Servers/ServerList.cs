@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Boxkeeper.Panel.Connections;
+using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Storage;
 
@@ -19,7 +20,7 @@ public sealed class RunningServer(GameServer game, ServerControl control)
 
 /// <summary>All the servers in this panel. Keeps following each one until it is removed.</summary>
 public sealed class ServerList(
-	Database database, Connector connector, SteamCmd steam, Backups backups, Discord discord, SteamAccounts accounts, SharingStore sharing, Patience patience, TimeProvider clock, IDataProtectionProvider protection,
+	Database database, Connector connector, SteamCmd steam, Backups backups, Discord discord, SteamAccounts accounts, SharingStore sharing, PluginLinks links, PluginAddress plugins, Patience patience, TimeProvider clock, IDataProtectionProvider protection,
 	IHostApplicationLifetime life, ILoggerFactory loggers)
 	: IHostedService, IDisposable
 {
@@ -51,6 +52,7 @@ public sealed class ServerList(
 			// So that staff can sign in straight away. A host that doesn't answer must not hold up everything else.
 			if (config.IsLocal) await RefreshAsync(server, cancellationToken);
 			if (config.IsLocal && (config.StartWithPanel || wereRunning.Contains(config.Id))) toStart.Add(server);
+			if (config is { IsLocal: true, LinkKey: not "" }) _ = server.Control.AwaitPluginAsync();
 		}
 
 		// Only once the panel itself works. If its address is taken, or a new version of it is broken, it closes again.
@@ -72,7 +74,7 @@ public sealed class ServerList(
 	private RunningServer Run(ServerConfig config)
 	{
 		var game = new GameServer(config, server => connector.Connect(() => server.Config), database, patience, loggers.CreateLogger<GameServer>()) { SharedStaff = () => sharing.StaffFor(config.Id) };
-		var control = new ServerControl(game, steam, backups, patience, clock, loggers.CreateLogger<ServerControl>());
+		var control = new ServerControl(game, steam, backups, plugins, change => Find(config.Id) is { } there ? ChangeAsync(there, change) : Task.CompletedTask, patience, clock, loggers.CreateLogger<ServerControl>());
 		var server = new RunningServer(game, control);
 		game.Happened += e => discord.Tell(game, e);
 		game.Happened += e => accounts.Hear(game, e);
@@ -136,9 +138,11 @@ public sealed class ServerList(
 		await _changing.WaitAsync();
 		try
 		{
-			var config = change(server.Game.Config) with { Id = server.Game.Id };
+			var before = server.Game.Config;
+			var config = change(before) with { Id = server.Game.Id };
 			Save(config);
 			server.Game.UseConfig(config);
+			if (config.PluginKey != before.PluginKey) links.Close(config.Id); // The plugin has to show the new one.
 		}
 		finally { _changing.Release(); }
 		Changed?.Invoke();
@@ -217,6 +221,7 @@ public sealed class ServerList(
 	{
 		Password = change(config.Password),
 		Token = change(config.Token),
+		LinkKey = change(config.LinkKey),
 		Host = config.Host is { } host ? host with { Secret = change(host.Secret) } : null,
 		Webhooks = [.. config.Webhooks.Select(w => w with { Url = change(w.Url) })],
 	};

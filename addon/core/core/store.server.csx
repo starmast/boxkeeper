@@ -18,8 +18,12 @@ public static class BoxkeeperStore
 	}
 
 	/// <summary>Writes one framed file. The panel ignores it until it is complete.</summary>
-	public static void Write( string name, string json ) =>
-		FileSystem.Data.WriteAllBytes( Root + "/" + name, BoxkeeperFrame.Encode( json ) );
+	public static void Write( string name, string json )
+	{
+		var file = BoxkeeperFrame.Encode( json );
+		FileSystem.Data.WriteAllBytes( Root + "/" + name, file );
+		BoxkeeperLive.Push( name, file );
+	}
 
 	public static byte[] ReadBytes( string path ) => FileSystem.Data.ReadAllBytes( path ).ToArray();
 
@@ -44,6 +48,7 @@ public static class BoxkeeperStore
 		var file = BoxkeeperFrame.Encode( json );
 		FileSystem.Data.WriteAllBytes( Root + "/state/" + name + ".msg", file );
 		FileSystem.Data.WriteAllBytes( Root + "/state/" + name + ".bak", file );
+		BoxkeeperLive.Push( "state/" + name + ".msg", file );
 	}
 
 	/// <summary>What to tell people about lists that couldn't be loaded.</summary>

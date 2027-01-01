@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using FakeServer;
 using Microsoft.AspNetCore.Hosting;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Boxkeeper.Panel.Auth;
+using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Servers;
 using Boxkeeper.Panel.Storage;
@@ -49,6 +51,30 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 
 	/// <summary>How long the panel waits for things, if not the short times that suit most tests.</summary>
 	public Patience? Waits { get; init; }
+
+	/// <summary>Where the plugin of a server on this computer may call the panel. Real panels all use the same few, but many tests run at once.</summary>
+	public IReadOnlyList<int> DoorPorts { get; init; } = [FreePort()];
+
+	private static int FreePort()
+	{
+		using var probe = new TcpListener(IPAddress.Loopback, 0);
+		probe.Start();
+		return ((IPEndPoint)probe.LocalEndpoint).Port;
+	}
+
+	/// <summary>Short times, which suit most tests.</summary>
+	public static Patience Impatient { get; } = new()
+	{
+		Poll = TimeSpan.FromMilliseconds(50), Reply = TimeSpan.FromSeconds(2), Start = TimeSpan.FromSeconds(4),
+		Heartbeat = TimeSpan.FromSeconds(3), Event = TimeSpan.FromMilliseconds(500), AfterCrash = TimeSpan.FromMilliseconds(100),
+		FilePoll = TimeSpan.FromMilliseconds(100), HostPoll = TimeSpan.FromMilliseconds(100), QuickLook = TimeSpan.FromMilliseconds(50),
+		DeafRead = TimeSpan.FromSeconds(1), HostState = TimeSpan.FromMilliseconds(200), HostStart = TimeSpan.FromSeconds(2), HostStop = TimeSpan.FromSeconds(1),
+		HostConsole = TimeSpan.FromMilliseconds(50), Trouble = TimeSpan.FromMilliseconds(400), Refused = TimeSpan.FromSeconds(1),
+		Sample = TimeSpan.FromMilliseconds(50), SteamProfile = TimeSpan.Zero, SteamBusy = TimeSpan.FromMilliseconds(20),
+		Sharing = TimeSpan.FromMilliseconds(50), Playtime = TimeSpan.FromMilliseconds(100), SharingAgain = TimeSpan.FromMilliseconds(500),
+		UpdateLook = TimeSpan.FromMilliseconds(100), Upkeep = TimeSpan.FromMilliseconds(100), GameVersions = TimeSpan.FromMilliseconds(200), Quiet = TimeSpan.FromMilliseconds(500),
+		Pushes = TimeSpan.FromSeconds(1),
+	};
 
 	/// <summary>What stands in for the part of Windows that starts programs.</summary>
 	public StartWithWindows? Start { get; init; }
@@ -113,18 +139,9 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 		builder.ConfigureLogging(logging => logging.AddProvider(_log).AddFilter<PanelLog>("Boxkeeper", LogLevel.Debug).AddFilter<PanelLog>("Microsoft", LogLevel.Warning));
 		builder.ConfigureTestServices(services =>
 		{
-			services.AddSingleton(Waits ?? new Patience
-			{
-				Poll = TimeSpan.FromMilliseconds(50), Reply = TimeSpan.FromSeconds(2), Start = TimeSpan.FromSeconds(4),
-				Heartbeat = TimeSpan.FromSeconds(3), Event = TimeSpan.FromMilliseconds(500), AfterCrash = TimeSpan.FromMilliseconds(100),
-				FilePoll = TimeSpan.FromMilliseconds(100), HostPoll = TimeSpan.FromMilliseconds(100), QuickLook = TimeSpan.FromMilliseconds(50),
-				DeafRead = TimeSpan.FromSeconds(1), HostState = TimeSpan.FromMilliseconds(200), HostStart = TimeSpan.FromSeconds(2), HostStop = TimeSpan.FromSeconds(1),
-				HostConsole = TimeSpan.FromMilliseconds(50), Trouble = TimeSpan.FromMilliseconds(400), Refused = TimeSpan.FromSeconds(1),
-				Sample = TimeSpan.FromMilliseconds(50), SteamProfile = TimeSpan.Zero, SteamBusy = TimeSpan.FromMilliseconds(20),
-				Sharing = TimeSpan.FromMilliseconds(50), Playtime = TimeSpan.FromMilliseconds(100), SharingAgain = TimeSpan.FromMilliseconds(500),
-				UpdateLook = TimeSpan.FromMilliseconds(100), Upkeep = TimeSpan.FromMilliseconds(100), GameVersions = TimeSpan.FromMilliseconds(200), Quiet = TimeSpan.FromMilliseconds(500),
-			});
+			services.AddSingleton(Waits ?? Impatient);
 			services.AddSingleton<Restarting, NoRestart>();
+			services.AddSingleton(s => new LocalDoor(s, DoorPorts, s.GetRequiredService<ILogger<LocalDoor>>()));
 			if (Start is not null) services.AddSingleton(Start);
 			services.AddSingleton<TimeProvider>(Clock);
 			services.AddHttpClient<SteamSignIn>().ConfigurePrimaryHttpMessageHandler(() => Steam);
@@ -179,6 +196,15 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 		var game = Servers.All[^1].Game;
 		await Eventually(() => game.Status == ServerStatus.Online && game.Ranks is not null && game.ReadList("mutes") is not null);
 		return (addon, game);
+	}
+
+	/// <summary>Calls the panel as the plugin does.</summary>
+	/// <param name="addon">The addon whose files it sends by itself, for a plugin of version 2.</param>
+	public async Task<FakePlugin> ConnectPluginAsync(string key, string game = "facepunch.sandbox", int version = 1, FakeAddon? addon = null)
+	{
+		var client = Server.CreateWebSocketClient();
+		client.ConfigureRequest = request => (request.Headers.Authorization, request.Headers["X-Boxkeeper-Game"], request.Headers["X-Boxkeeper-Plugin"]) = ("Bearer " + key, game, version.ToString());
+		return new FakePlugin(await client.ConnectAsync(new Uri("wss://localhost/api/link"), CancellationToken.None), Path.Combine(ServerFolder, "data", "facepunch", "sandbox"), addon);
 	}
 
 	public static async Task<HttpResponseMessage> CommandAsync(HttpClient browser, string type, object? args = null) => await browser.PostAsJsonAsync($"{One}/commands/{type}", args ?? new { });

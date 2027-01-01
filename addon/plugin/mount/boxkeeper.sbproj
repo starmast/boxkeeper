@@ -1,0 +1,11 @@
+{
+  "Title": "Boxkeeper",
+  "Type": "mount",
+  "Org": "local",
+  "Ident": "boxkeeper",
+  "Schema": 1,
+  "HasAssets": false,
+  "HasCode": true,
+  "PackageReferences": [],
+  "Metadata": {}
+}

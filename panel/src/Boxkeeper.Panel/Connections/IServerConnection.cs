@@ -30,6 +30,19 @@ public interface IServerConnection : IAsyncDisposable
 
 	/// <summary>True when this knows that the server can be reached again, so there is no need to wait before the next try.</summary>
 	bool IsBack => false;
+
+	/// <summary>Where the addon keeps its files, such as "data/facepunch/sandbox/boxkeeper", if this connection knows that without looking.</summary>
+	string? AddonFolder => null;
+
+	/// <summary>Whether the server's plugin is connected to the panel.</summary>
+	bool IsLinked => false;
+
+	/// <summary>Raised when something changed, by a connection that hears about that by itself.</summary>
+	event Action? News
+	{
+		add { }
+		remove { }
+	}
 }
 
 /// <param name="Modified">When it last changed, by the server's clock, or null if this connection doesn't say.</param>

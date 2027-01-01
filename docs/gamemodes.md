@@ -33,6 +33,8 @@ If you make a gamemode and run it from its own `.sbproj` file inside the server'
 To recognise players' hardware as well, a gamemode has to include `addon/plugin/BoxkeeperHardware.cs` in its `Code` folder. See
 [ban evasion](ban-evasion.md#the-hardware-id-needs-one-more-file).
 
+The [live connection](install.md#the-live-connection) doesn't belong to a gamemode, so the panel can add it to servers that download theirs too.
+
 ## Making it do more
 
 Write a [module](modules.md). It can add commands, menu pages, settings and limits, and react to what happens, without changing Boxkeeper.

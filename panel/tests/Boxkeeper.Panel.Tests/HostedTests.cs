@@ -13,7 +13,7 @@ namespace Boxkeeper.Panel.Tests;
 /// <summary>A server that is rented from a host with a Pterodactyl panel.</summary>
 public sealed class HostedTests : IAsyncLifetime, IDisposable
 {
-	private readonly PanelFixture _panel = new();
+	private PanelFixture _panel = new();
 	private FakeHost _host = null!;
 
 	public async Task InitializeAsync()
@@ -213,6 +213,45 @@ public sealed class HostedTests : IAsyncLifetime, IDisposable
 		Assert.Null(_panel.First.Control.Problem);
 		Assert.StartsWith(AddonInstaller.Version, File.ReadAllText(Path.Combine(addon, "version.txt")), StringComparison.Ordinal);
 		Assert.NotEqual("old", File.ReadAllText(Path.Combine(addon, "host.server.csx")));
+	}
+
+	[Fact]
+	public async Task The_live_connection_needs_a_panel_that_the_server_can_reach()
+	{
+		Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "mounts"));
+		var browser = await SetUpAsync();
+		Assert.Contains("has to be able to reach this panel", (await GetAsync(browser, One + "/live-connection")).GetProperty("problem").GetString(), StringComparison.Ordinal);
+		(await browser.PostAsync(One + "/live-connection", null)).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.First.Control is { Busy: null, Problem: not null });
+		Assert.False(Directory.Exists(Path.Combine(_panel.ServerFolder, "mounts", "boxkeeper")));
+		Assert.DoesNotContain(_host.Log, l => l.Contains("stop", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task With_a_live_connection_the_host_has_nothing_to_log()
+	{
+		_panel.Dispose();
+		await _host.DisposeAsync();
+		_panel = new PanelFixture { PublicUrl = "https://panel.example.com" };
+		await InitializeAsync();
+		Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "mounts"));
+		var browser = await SetUpAsync();
+		(await browser.PostAsync(One + "/live-connection", null)).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.First.Control.Busy is null && _panel.Game.Status == ServerStatus.Online, 20);
+		Assert.Null(_panel.First.Control.Problem);
+		Assert.True(File.Exists(Path.Combine(_panel.ServerFolder, "mounts", "boxkeeper", "version.txt")));
+		var settings = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(_panel.AddonFolder, "link.json")));
+		Assert.Equal("wss://panel.example.com/api/link", settings.GetProperty("address").GetString());
+
+		using var plugin = await _panel.ConnectPluginAsync(settings.GetProperty("key").GetString()!, version: 2, addon: _panel.Addon);
+		await Eventually(() => GetAsync(browser, One + "/live-connection").Result.GetProperty("isConnected").GetBoolean());
+		await Task.Delay(1000);
+		var before = _host.Log.Count;
+		_panel.Addon.Emit(Joined("Sam"));
+		Assert.Equal(HttpStatusCode.OK, (await CommandAsync(browser, "ban", new { steamId = Player, minutes = 0 })).StatusCode);
+		await Eventually(() => _panel.Joins().Contains("Sam") && _panel.Game.Bans!.Entries.Count == 1);
+		await Task.Delay(1000);
+		Assert.Equal([], _host.Log.Skip(before).Where(l => l.StartsWith("read ", StringComparison.Ordinal) || l.StartsWith("write ", StringComparison.Ordinal)));
 	}
 
 	[Fact]

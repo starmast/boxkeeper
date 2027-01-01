@@ -15,5 +15,6 @@ The first public version, for trying it out. It has run on real s&box servers, b
 - **For Sandbox:** prop protection, limits by rank, blocked tools and models, and freezing props when the server lags
 - **Ban appeals, ranks by playtime, modules, and an API** for tools of your own
 - **Rented servers** through Pterodactyl, SFTP or FTP
+- **A live connection** that you can add to a server, so that the panel and the game hear from each other at once
 - **Debug logs:** one file for a bug report or after a crash, from the panel or with `!debug` in the game, without names, addresses or chat
 - **Five languages:** English, German, Spanish, French and Russian. Nobody who speaks the last four has checked them yet

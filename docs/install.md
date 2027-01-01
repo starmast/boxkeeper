@@ -80,6 +80,25 @@ Players don't need you to open any ports. s&box connects them through Steam. The
 Set **Steam game server token** in the settings if you want its address to stay the same after a restart. You make one at Steam,
 with your own account.
 
+### The live connection
+
+The panel and the addon talk through files on the server, so the panel looks there every now and then. With the live connection, each tells the
+other at once. Choose **Add** under **Live connection** in the server's settings. It is never added by itself.
+
+- The panel puts a small program into the folder `mounts/boxkeeper` on the server. The server compiles it when it starts, so a server that the panel
+  started restarts. At a host with SFTP or FTP, restart it there. Players download nothing.
+- **How much quicker:** on a test computer, the server answered a ban from the panel after about 0.05 seconds. Without the live connection it took
+  0.16 seconds on the panel's own computer, and 1 second through SFTP. Over the internet, the way there comes on top.
+- **The files stay.** When the link is down, the panel goes on with them by itself, and nothing gets lost.
+- **For a server on the panel's own computer** there is nothing else to do. The panel listens on port 8443 for it, or 8080 if that is taken. Only this
+  computer can reach that.
+- **A rented server** has to reach the panel: it needs a name of its own with [HTTPS](#https).
+- The panel keeps it up to date together with the addon. If a game update ever breaks it, the server starts without it, and its card in the
+  settings says so.
+- **Remove** takes it away again, without a restart.
+- It was tried in Sandbox and in one gamemode that the server downloads. The folder `mounts` is meant for content from other games, so Facepunch could
+  close it for this some day. The panel would then go on with the files.
+
 ## Opening the panel from other computers
 
 By default only the computer it runs on can open the panel. Two safe ways to change that:

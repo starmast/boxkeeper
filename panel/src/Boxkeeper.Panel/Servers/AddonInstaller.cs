@@ -35,6 +35,15 @@ public static partial class AddonInstaller
 
 	private static Edition Load(params string[] tops)
 	{
+		var files = Included(tops);
+		using var hardware = new MemoryStream();
+		using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(Compiled)!) stream.CopyTo(hardware);
+		return new Edition(files, hardware.ToArray(), LabelOf(files, hardware.ToArray()));
+	}
+
+	/// <summary>The files under these folders of the project that are inside the panel, by their place in there.</summary>
+	internal static IReadOnlyDictionary<string, byte[]> Included(params string[] tops)
+	{
 		var assembly = Assembly.GetExecutingAssembly();
 		var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
 		foreach (var resource in assembly.GetManifestResourceNames())
@@ -46,16 +55,20 @@ public static partial class AddonInstaller
 			stream.CopyTo(memory);
 			files[name[top.Length..]] = memory.ToArray();
 		}
-		using var hardware = new MemoryStream();
-		using (var stream = assembly.GetManifestResourceStream(Compiled)!) stream.CopyTo(hardware);
+		return files;
+	}
+
+	/// <summary>The version of the panel, and a part that is different when anything in these files is.</summary>
+	internal static string LabelOf(IReadOnlyDictionary<string, byte[]> files, byte[]? more = null)
+	{
 		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 		foreach (var (name, contents) in files)
 		{
 			hash.AppendData(Encoding.UTF8.GetBytes(name));
 			hash.AppendData(contents);
 		}
-		hash.AppendData(hardware.ToArray());
-		return new Edition(files, hardware.ToArray(), $"{Version} {Convert.ToHexStringLower(hash.GetHashAndReset())[..12]}");
+		hash.AppendData(more ?? []);
+		return $"{Version} {Convert.ToHexStringLower(hash.GetHashAndReset())[..12]}";
 	}
 
 	/// <summary>Where the gamemode's own files are on the server, or null when the server downloads the gamemode.</summary>
@@ -76,7 +89,7 @@ public static partial class AddonInstaller
 	}
 
 	/// <summary>Steam keeps a file about each game two folders up. This one is for the game that people play, not for a server.</summary>
-	private static bool IsTheGameItself(string folder) =>
+	internal static bool IsTheGameItself(string folder) =>
 		Path.GetFileName(folder) == "sbox" && Path.GetDirectoryName(Path.GetDirectoryName(folder)) is { } library && File.Exists(Path.Combine(library, "appmanifest_590830.acf"));
 
 	public static async Task<State> LookAsync(IServerFiles files, ServerConfig config, CancellationToken cancel)
@@ -99,7 +112,7 @@ public static partial class AddonInstaller
 		var top = $"{place}/{Folder}";
 		var edition = For(place);
 		await files.DeleteAsync($"{top}/{Marker}", cancel);
-		await RemoveOldAsync(files, top, "", edition, cancel);
+		await RemoveOthersAsync(files, top, edition.Files, cancel);
 		foreach (var (name, contents) in edition.Files) await files.WriteAsync($"{top}/{name}", contents, cancel);
 
 		// Only where the panel would notice that it stopped the server from starting. Elsewhere the owner decides, by putting it there.
@@ -123,12 +136,14 @@ public static partial class AddonInstaller
 		return true;
 	}
 
-	private static async Task RemoveOldAsync(IServerFiles files, string top, string inside, Edition edition, CancellationToken cancel)
+	/// <summary>Deletes everything in a folder on the server except for these files.</summary>
+	/// <param name="keep">By their place in that folder.</param>
+	internal static async Task RemoveOthersAsync(IServerFiles files, string top, IReadOnlyDictionary<string, byte[]> keep, CancellationToken cancel, string inside = "")
 	{
 		var folder = inside == "" ? top : $"{top}/{inside}";
 		var all = await files.ListAsync(folder, cancel);
-		var old = all.Where(f => !f.IsFolder && !edition.Files.ContainsKey(inside == "" ? f.Name : $"{inside}/{f.Name}")).Select(f => f.Name).ToList();
-		if (old.Count > 0) await files.DeleteAsync(folder, old, cancel);
-		foreach (var deeper in all.Where(f => f.IsFolder)) await RemoveOldAsync(files, top, inside == "" ? deeper.Name : $"{inside}/{deeper.Name}", edition, cancel);
+		var others = all.Where(f => !f.IsFolder && !keep.ContainsKey(inside == "" ? f.Name : $"{inside}/{f.Name}")).Select(f => f.Name).ToList();
+		if (others.Count > 0) await files.DeleteAsync(folder, others, cancel);
+		foreach (var deeper in all.Where(f => f.IsFolder)) await RemoveOthersAsync(files, top, keep, cancel, inside == "" ? deeper.Name : $"{inside}/{deeper.Name}");
 	}
 }

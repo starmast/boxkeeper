@@ -142,7 +142,7 @@ public sealed partial class GameServer : IAsyncDisposable
 		_logger = logger;
 		Console = new ConsoleLog(() => Config.Secrets());
 		_connection = connect(this);
-		_addon = new AddonFiles(_connection.Files, () => Config.Game, TimeSpan.FromSeconds(Math.Max(1, _connection.Pace.TotalSeconds * 8)));
+		_addon = new AddonFiles(_connection.Files, () => Config.Game, TimeSpan.FromSeconds(Math.Max(1, _connection.Pace.TotalSeconds * 8)), () => _connection.AddonFolder);
 
 		// From the last time the panel could reach the server, so that staff can sign in and work before it can do so again.
 		T? Remembered<T>(string name) where T : class
@@ -160,6 +160,7 @@ public sealed partial class GameServer : IAsyncDisposable
 		Settings = Remembered<SettingsFile>("settings");
 		About = Remembered<About>("about");
 
+		_connection.News += LookSoon;
 		if (_connection.Power is not { } power) return;
 		power.Line += Hear;
 		power.ConsoleBack += LookSoon;
@@ -356,13 +357,18 @@ public sealed partial class GameServer : IAsyncDisposable
 		else if ((await _addon.ReadHeartbeatAsync(cancel)).Snapshot is { } snapshot) HearFrom(snapshot.At);
 	}
 
+	/// <summary>Whether the server's plugin is connected to the panel.</summary>
+	public bool IsLinked => _connection.IsLinked;
+	private bool _isLinked;
+
 	/// <summary>Reads whatever changed since last time. A host that can't be reached is remembered, not thrown.</summary>
 	public async Task RefreshAsync(CancellationToken cancel)
 	{
 		await _refresh.WaitAsync(cancel);
 		try
 		{
-			var before = Trouble;
+			var (before, wasLinked) = (Trouble, _isLinked);
+			_isLinked = _connection.IsLinked;
 			try
 			{
 				await LookAsync(cancel);
@@ -371,7 +377,7 @@ public sealed partial class GameServer : IAsyncDisposable
 				await ListenAsync(cancel);
 			}
 			catch (ProblemException e) { (_failure, _failures, _failedAt) = (e, _failures + 1, Stopwatch.GetTimestamp()); }
-			if (Trouble != before) Announce("server");
+			if (Trouble != before || _isLinked != wasLinked) Announce("server");
 			NoticeStatus();
 		}
 		finally { _refresh.Release(); }

@@ -99,6 +99,9 @@ public sealed class FakeAddon : IDisposable
 
 	/// <summary>Raised with each line for the server's console.</summary>
 	public event Action<string>? Said;
+
+	/// <summary>Raised after a file is on the disk, with its name such as "state/bans.msg". The real addon hands these to the plugin.</summary>
+	public event Action<string, byte[]>? Wrote;
 	private long _saidSeq, _newsSeq;
 
 	public List<Rank> Ranks { get; } =
@@ -249,6 +252,7 @@ public sealed class FakeAddon : IDisposable
 		contents["BOXKEEPER".Length] = (byte)('0' + Version);
 		File.WriteAllBytes(file + ".tmp", contents);
 		File.Move(file + ".tmp", file, overwrite: true);
+		Wrote?.Invoke(name, contents);
 	}
 
 	public void Emit(AddonEvent e)

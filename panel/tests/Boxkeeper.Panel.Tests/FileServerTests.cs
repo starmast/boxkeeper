@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Servers;
+using Microsoft.Extensions.DependencyInjection;
 using static Boxkeeper.Panel.Tests.PanelFixture;
 
 namespace Boxkeeper.Panel.Tests;
@@ -24,7 +26,7 @@ public sealed class WithFileServersAttribute : TheoryAttribute
 public sealed class FileServerTests : IDisposable
 {
 	private const string Password = "only for tests";
-	private readonly PanelFixture _panel = new();
+	private PanelFixture _panel = new();
 	public void Dispose() => _panel.Dispose();
 
 	/// <summary>The folder with the server in it, as this file server shows it.</summary>
@@ -65,6 +67,39 @@ public sealed class FileServerTests : IDisposable
 		(await browser.PostAsJsonAsync("/api/servers", new { name = "Rented", host = Access(kind, port, folder: folder, fingerprint: fingerprint) })).EnsureSuccessStatusCode();
 		await Eventually(() => _panel.Game is { Status: ServerStatus.Online, Ranks: not null, About: not null });
 		return browser;
+	}
+
+	[WithFileServers]
+	[InlineData("sftp", 2222)]
+	[InlineData("ftp", 2121)]
+	public async Task The_live_connection_takes_over_and_gives_back(string kind, int port)
+	{
+		_panel.Dispose();
+		_panel = new PanelFixture { PublicUrl = "https://panel.example.com", Waits = Impatient with { FilePoll = TimeSpan.FromSeconds(1) } };
+		Directory.CreateDirectory(Path.Combine(_panel.ServerFolder, "mounts", "quake"));
+		var browser = await SetUpAsync(kind, port);
+
+		// The server runs, and only its host can stop it. The plugin waits there for the next start.
+		(await browser.PostAsync(One + "/live-connection", null)).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.First.Control.Busy is null, 30);
+		Assert.Null(_panel.First.Control.Problem);
+		var live = await browser.GetFromJsonAsync<JsonElement>(One + "/live-connection");
+		Assert.Equal((true, false), (live.GetProperty("isAdded").GetBoolean(), live.GetProperty("isConnected").GetBoolean()));
+		var key = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(_panel.AddonFolder, "link.json"))).GetProperty("key").GetString()!;
+
+		using (var plugin = await _panel.ConnectPluginAsync(key, version: 2, addon: _panel.Addon))
+		{
+			await Eventually(() => _panel.Services.GetRequiredService<PluginLinks>().Find("s001") is { IsLive: true });
+			await HangUpAsync(kind);
+			Assert.Equal(HttpStatusCode.OK, (await CommandAsync(browser, "ban", new { steamId = Player, minutes = 0 })).StatusCode);
+		}
+		Assert.Equal(HttpStatusCode.OK, (await CommandAsync(browser, "unban", new { steamId = Player })).StatusCode);
+		Assert.Equal(["ban", "unban"], _panel.Addon.Received.Select(c => c.Type));
+
+		(await browser.DeleteAsync(One + "/live-connection")).EnsureSuccessStatusCode();
+		await Eventually(() => _panel.First.Control.Busy is null, 30);
+		Assert.Empty(Directory.GetFiles(Path.Combine(_panel.ServerFolder, "mounts"), "*", SearchOption.AllDirectories));
+		Assert.False(File.Exists(Path.Combine(_panel.AddonFolder, "link.json")));
 	}
 
 	[WithFileServers]

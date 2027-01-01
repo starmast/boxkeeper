@@ -31,6 +31,8 @@ bash tools/steam-server.sh install ~/sbox-test
 bash tools/test-addon.sh ~/sbox-test
 ```
 
+The plugin for the live connection is tested along with it. With `BOXKEEPER_TEST_PLUGIN=no` in front of the second one, the addon has to do without.
+
 GitHub does the same when the addon changes, and when there is a new version of the game: "Addon on a real server" on the Actions page.
 
 ## Texts and translations
@@ -44,7 +46,8 @@ missing, and GitHub runs it too. [Languages](docs/languages.md) explains the res
 - `addon/core/`: the in-game addon, for any gamemode (`.csx` scripts)
 - `addon/games/`: extras for one gamemode. So far there is one, for Sandbox
 - `addon/modules/`: the [modules](docs/modules.md) that come with Boxkeeper. They only use what that guide describes
-- `addon/plugin/`: the optional compiled plugin. It isn't part of the Workshop addon
+- `addon/plugin/`: the optional compiled parts, which aren't in the Workshop addon: `mount/` is the plugin for the
+  [live connection](docs/install.md#the-live-connection), and `BoxkeeperHardware.cs` recognises hardware
 - `addon/tests/`: the addon's self test
 - `languages/`: the translations. `addon/core/languages/` is made from them, so don't change anything there
 - `panel/`: the web panel. C# in `panel/src`, React in `panel/web`, tests in `panel/tests`

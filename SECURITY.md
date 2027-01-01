@@ -24,6 +24,9 @@ Only the newest version gets fixes.
 - **[Ban appeals](docs/appeals.md) are off at first.** Whoever signs in there only learns about their own bans, and not who gave them.
 - **Updates of the panel** come over HTTPS from this project's releases on GitHub, and only the panel's owner can start or allow them. A
   download that doesn't match the release's `SHA256SUMS` isn't used.
+- **The [live connection](docs/install.md#the-live-connection)** is only added when someone with `panel.server` asks for it. The server calls the panel,
+  never the other way round, with a key that only counts for that server. Through it, the panel reaches nothing but the gamemode's data folder. For
+  servers on its own computer the panel listens on one more port, which other computers can't reach and which answers nothing else.
 - **SFTP and FTP:** the panel remembers the server's key and stops if it changes. FTP without encryption is only used if you allow it.
 
 ## What you should know
@@ -36,7 +39,7 @@ Only the newest version gets fixes.
 - **Debug logs are for posting in public**, so names, Steam IDs, addresses, passwords and chat are taken out. That only works for what Boxkeeper
   knows. Look through the file first. The panel never sends it anywhere, and only its owners can make it.
 - **Other addons on the same server can reach Boxkeeper's files.** All addons of a gamemode share one data folder, so a harmful one could
-  give itself commands or change ranks. Only add Workshop items that you trust. The panel also has no way to notice this.
+  give itself commands or change ranks. It can also read the key of the live connection, and with that pretend to be this server to the panel. Only add Workshop items that you trust. The panel also has no way to notice this.
 - **Whoever controls a rented server controls its ranks.** Your host, or anyone with its password, can make themselves Owner there. That
   only counts for that server, not for the panel or your other servers.
 - **If that server shares its bans, gags or voice mutes, it can also ban and unban people on the others**, and claim that someone else did

@@ -184,6 +184,9 @@ public sealed class BoxkeeperBridge
 		_waitingLogs.Clear();
 	}
 
+	/// <summary>Whether something happened that isn't written yet. Chat and the like don't count, because those wait on purpose.</summary>
+	public bool IsWaiting => _unsent.Count > 0;
+
 	/// <summary>Writes waiting events. If a write fails, they stay in the queue for next time.</summary>
 	public void Flush()
 	{

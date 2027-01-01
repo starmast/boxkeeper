@@ -28,6 +28,7 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 		Section( "samples", Samples );
 		Section( "saved files", SavedFiles );
 		Section( "debug file", DebugFile );
+		Section( "live connection", Live );
 		Section( "lists from older versions", Baselines );
 		Section( "events", Events );
 		Section( "text", Text );
@@ -182,6 +183,27 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 			BoxkeeperStore.Lost.Clear();
 			foreach ( var file in FileSystem.Data.FindFile( "boxkeeper/state", "selftest*" ).ToList() ) FileSystem.Data.DeleteFile( "boxkeeper/state/" + file );
 		}
+	}
+
+	/// <summary>Works the same with and without the plugin. tools/test-addon.sh knows which of them it is, and looks at the line this writes.</summary>
+	void Live()
+	{
+		Log.Info( "[selftest] live connection: " + BoxkeeperLive.State() );
+		BoxkeeperLive.TakeWake();
+		Check( "nothing wakes it", !BoxkeeperLive.TakeWake() );
+		var bridge = new BoxkeeperBridge();
+		Check( "nothing is waiting", !bridge.IsWaiting );
+		bridge.Note( "chat", null, "1", "Sam", "hello" );
+		Check( "chat can wait", !bridge.IsWaiting );
+		bridge.Emit( new BoxkeeperEvent { Type = "test" } );
+		Check( "an event is waiting", bridge.IsWaiting );
+		foreach ( var sent in new[] { "snapshot.msg", "about.msg", "state/bans.msg", "state/settings.msg", BoxkeeperBridge.EventPath( "a", 1 ) } )
+			Check( sent + " is sent", BoxkeeperLive.IsPushed( sent ) );
+		foreach ( var kept in new[] { "state/handled.msg", "state/computers.msg", "state/shared.msg", "state/bans.bak", "state/module-x.msg", "events/last.bak", "debug.msg", "link.json", "inbox/1-a.msg" } )
+			Check( kept + " stays here", !BoxkeeperLive.IsPushed( kept ) );
+		BoxkeeperStore.SaveState( "selftest", "{}" );
+		FileSystem.Data.DeleteFile( "boxkeeper/state/selftest.msg" );
+		FileSystem.Data.DeleteFile( "boxkeeper/state/selftest.bak" );
 	}
 
 	/// <summary>What the owner can add to a bug report, also after a crash.</summary>

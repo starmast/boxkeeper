@@ -143,6 +143,7 @@ public static class ServerApi
 			kind = server.Config.Kind,
 			canPower = power is not null,
 			hearsConsole = power?.HearsConsole ?? false,
+			isLinked = server.IsLinked,
 			startedHere = power?.IsRunning ?? false,
 			startedAt = power is { IsRunning: true } ? power.StartedAt?.ToUnixTimeSeconds() : null,
 			needsRestart = power?.NeedsRestart ?? false,

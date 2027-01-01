@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
@@ -7,6 +8,7 @@ using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Servers;
 using Boxkeeper.Panel.Storage;
+using FakeServer;
 using Microsoft.Extensions.DependencyInjection;
 using static Boxkeeper.Panel.Tests.PanelFixture;
 
@@ -30,21 +32,18 @@ public sealed class PluginTests : IDisposable
 		return browser;
 	}
 
-	/// <summary>What an owner copies to the server.</summary>
+	/// <summary>What an owner unpacks on the server.</summary>
 	private static async Task<(string Address, string Key)> NewKeyAsync(HttpClient browser)
 	{
-		var made = await (await browser.PostAsync(One + "/link", null)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
-		Assert.Equal("data/facepunch/sandbox/boxkeeper/link.json", made.GetProperty("path").GetString());
-		var file = JsonSerializer.Deserialize<JsonElement>(made.GetProperty("file").GetString()!);
-		return (file.GetProperty("address").GetString()!, file.GetProperty("key").GetString()!);
+		using var zip = new ZipArchive(await (await browser.PostAsync(One + "/plugin", null)).EnsureSuccessStatusCode().Content.ReadAsStreamAsync());
+		Assert.Equal(["data/facepunch/sandbox/boxkeeper/link.json", "mounts/boxkeeper/Code/BoxkeeperSocket.cs", "mounts/boxkeeper/boxkeeper.sbproj", "mounts/boxkeeper/version.txt"],
+			zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+		using var file = zip.GetEntry("data/facepunch/sandbox/boxkeeper/link.json")!.Open();
+		var settings = await JsonSerializer.DeserializeAsync<JsonElement>(file);
+		return (settings.GetProperty("address").GetString()!, settings.GetProperty("key").GetString()!);
 	}
 
-	private async Task<FakePlugin> ConnectAsync(string key, string game = "facepunch.sandbox")
-	{
-		var client = _panel.Server.CreateWebSocketClient();
-		client.ConfigureRequest = request => (request.Headers.Authorization, request.Headers["X-Boxkeeper-Game"]) = ("Bearer " + key, game);
-		return new FakePlugin(await client.ConnectAsync(new Uri("wss://localhost/api/link"), CancellationToken.None), Path.Combine(_panel.ServerFolder, "data", "facepunch", "sandbox"));
-	}
+	private Task<FakePlugin> ConnectAsync(string key, string game = "facepunch.sandbox") => _panel.ConnectPluginAsync(key, game);
 
 	[Fact]
 	public async Task A_server_calls_the_panel_and_is_managed()
@@ -211,8 +210,13 @@ public sealed class PluginTests : IDisposable
 	public async Task The_panel_hands_out_the_plugin()
 	{
 		var browser = await SetUpAsync();
-		Assert.Contains("class BoxkeeperPlugin", await browser.GetStringAsync("/api/plugin"), StringComparison.Ordinal);
-		Assert.Equal(HttpStatusCode.Unauthorized, (await _panel.Browser().GetAsync("/api/plugin")).StatusCode);
+		using (var zip = new ZipArchive(await (await browser.PostAsync(One + "/plugin", null)).Content.ReadAsStreamAsync()))
+		using (var code = new StreamReader(zip.GetEntry("mounts/boxkeeper/Code/BoxkeeperSocket.cs")!.Open()))
+			Assert.Contains("class BoxkeeperSocketSystem", await code.ReadToEndAsync(), StringComparison.Ordinal);
+		Assert.Equal(HttpStatusCode.Unauthorized, (await _panel.Browser().PostAsync(One + "/plugin", null)).StatusCode);
+
+		// The panel can't put it there by itself.
+		Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsync(One + "/live-connection", null)).StatusCode);
 		Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/servers/look", new { kind = "plugin", secret = "x" })).StatusCode);
 	}
 
@@ -226,7 +230,7 @@ public sealed class PluginTests : IDisposable
 	[InlineData(null, null)]
 	public void Knows_whether_servers_can_reach_it(string? publicUrl, string? link)
 	{
-		var address = new PluginAddress(publicUrl is null ? null : new Uri(publicUrl));
+		var address = new PluginAddress(publicUrl is null ? null : new Uri(publicUrl), null!);
 		Assert.Equal((link, link is null), (address.Link, address.Problem is not null));
 	}
 }
@@ -236,17 +240,47 @@ public sealed class FakePlugin : IDisposable
 {
 	private readonly WebSocket _socket;
 	private readonly string _folder;
+	private readonly FakeAddon? _addon;
 	private readonly CancellationTokenSource _ending = new();
+	private readonly SemaphoreSlim _sending = new(1, 1);
 
 	public bool IsClosed { get; private set; }
 
 	/// <summary>Gives other answers than the right one, unless it returns null.</summary>
 	public Func<PluginRequest, string?>? Instead { get; set; }
 
-	public FakePlugin(WebSocket socket, string folder)
+	/// <summary>How many times the panel said hello, and how many files it asked for.</summary>
+	public int Hellos { get; private set; }
+	public int Reads { get; private set; }
+
+	/// <param name="addon">The addon whose files it sends by itself, for a plugin of version 2.</param>
+	public FakePlugin(WebSocket socket, string folder, FakeAddon? addon = null)
 	{
-		(_socket, _folder) = (socket, folder);
+		(_socket, _folder, _addon) = (socket, folder, addon);
+		if (_addon is not null) _addon.Wrote += Push;
 		_ = Task.Run(RunAsync);
+	}
+
+	private void Push(string name, byte[] contents) => _ = PushAsync("boxkeeper/" + name, Convert.ToBase64String(contents));
+
+	/// <summary>Sends a file that nobody asked for.</summary>
+	public async Task PushAsync(string path, string? data)
+	{
+		try { await SendAsync(JsonSerializer.Serialize(new { @do = "push", path, data })); }
+		catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException or ObjectDisposedException) { }
+	}
+
+	/// <summary>Stops sending what the addon writes, as when that part is broken.</summary>
+	public void StopPushing()
+	{
+		if (_addon is not null) _addon.Wrote -= Push;
+	}
+
+	private async Task SendAsync(string message)
+	{
+		await _sending.WaitAsync(_ending.Token);
+		try { await _socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, _ending.Token); }
+		finally { _sending.Release(); }
 	}
 
 	private async Task RunAsync()
@@ -267,7 +301,7 @@ public sealed class FakePlugin : IDisposable
 				try { answer = Answer(request); }
 				catch (Exception e) when (e is IOException or UnauthorizedAccessException) { answer = new PluginReply(request.Id, Error: e.Message); } // As the real one does.
 				var reply = Instead?.Invoke(request) ?? JsonSerializer.Serialize(answer, JsonSerializerOptions.Web);
-				await _socket.SendAsync(Encoding.UTF8.GetBytes(reply), WebSocketMessageType.Text, true, _ending.Token);
+				await SendAsync(reply);
 			}
 		}
 		catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException) { }
@@ -279,7 +313,11 @@ public sealed class FakePlugin : IDisposable
 		var full = Path.Combine(_folder, request.Path);
 		switch (request.Do)
 		{
+			case "hello" when _addon is not null:
+				Hellos++;
+				return new PluginReply(request.Id);
 			case "read":
+				Reads++;
 				try { return new PluginReply(request.Id, File.Exists(full) ? Convert.ToBase64String(File.ReadAllBytes(full)) : null); }
 				catch (IOException) { return new PluginReply(request.Id); }
 			case "list":
@@ -298,6 +336,7 @@ public sealed class FakePlugin : IDisposable
 
 	public void Dispose()
 	{
+		StopPushing();
 		_ending.Cancel();
 		_socket.Dispose();
 	}
