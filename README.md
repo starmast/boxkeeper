@@ -38,6 +38,7 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 
 | | |
 |---|---|
+| ![The menu in the game with a player's page, and a ban being filled in with a reason and a length](docs/images/game-ban-form.jpg)<br>The menu in the game, on F8 | ![The reports page of the menu in the game, with buttons to take or close each report](docs/images/game-reports.jpg)<br>Reports from players, in the game and in the panel |
 | ![A player's page with all staff actions, and another account on the same computer that is banned](docs/images/player.png)<br>A player who may be back with another account | ![The log with chat, kills and what was built](docs/images/log.png)<br>Chat, kills and building, to search through |
 | ![Charts of players, processor and memory over a week](docs/images/charts.png)<br>How busy the server was | ![The form for a rank, with its strength and permissions](docs/images/rank-editor.png)<br>Ranks that may do exactly what you choose |
 
