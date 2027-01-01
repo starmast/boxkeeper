@@ -41,15 +41,25 @@ public sealed class PluginLinks(Patience patience, ILogger<PluginLinks> logger)
 	/// Whether a plugin may not connect, because a newer kind is connected already. A server can have both, and then they would keep taking each
 	/// other's place.
 	/// </summary>
-	public bool IsPassedOver(string server, int version) => version < Live && Find(server) is { Version: >= Live };
+	public bool IsPassedOver(string server, int version) => GoesFirst(Find(server), version);
 
-	/// <summary>Uses a link until it closes. A newer one for the same server takes its place, because the old one may be dead.</summary>
+	private static bool GoesFirst(PluginLink? there, int version) => version < Live && there is { Version: >= Live };
+
+	/// <summary>
+	/// Uses a link until it closes. A later one for the same server takes its place, because the old one may be dead. A plugin that is passed over can
+	/// still get here, when the newer kind connected at the same moment. Its link ends at once, and it is told why when it calls again.
+	/// </summary>
 	/// <param name="version">The version of the plugin.</param>
 	public async Task ServeAsync(string server, string game, int version, WebSocket socket, CancellationToken cancel)
 	{
 		using var link = new PluginLink(game, version, socket, patience.Pushes, () => News?.Invoke(server));
 		PluginLink? old = null;
-		_links.AddOrUpdate(server, link, (_, before) => { old = before; return link; });
+		var used = _links.AddOrUpdate(server, link, (_, there) =>
+		{
+			old = GoesFirst(there, version) ? null : there;
+			return old is null ? there : link;
+		});
+		if (used != link) return;
 		old?.Close();
 		logger.LogInformation("The plugin of {Server} connected, version {Version}.", server, version);
 		News?.Invoke(server);

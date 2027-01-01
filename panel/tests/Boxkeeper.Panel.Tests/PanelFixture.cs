@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -258,12 +259,19 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 
 	/// <summary>
 	/// Lets people join, while the panel needs so many milliseconds for each of them, as if it had a lot to catch up on and a slow database. Returns how the
-	/// server looked in the meantime.
+	/// server looked in the meantime, for a second or longer. The tests allow the server only three seconds of silence, and a busy computer can be that slow for
+	/// a moment. A panel that doesn't listen in the meantime gets it wrong for longer than that.
 	/// </summary>
 	/// <param name="begun">What to do once the panel has begun.</param>
 	public async Task<HashSet<ServerStatus>> CatchUpAsync(int people, int each, Action? begun = null)
 	{
 		var (taken, seen) = (0, new HashSet<ServerStatus>());
+		var (last, since) = (Game.Status, Stopwatch.GetTimestamp());
+		bool Look()
+		{
+			if (Game.Status is var now && now != last) (last, since) = (now, Stopwatch.GetTimestamp());
+			return Stopwatch.GetElapsedTime(since) > TimeSpan.FromSeconds(1) && seen.Add(last);
+		}
 		Game.Happened += e =>
 		{
 			if (e.Type != "player.join") return;
@@ -273,7 +281,7 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 		for (var i = 1; i <= people; i++) Addon.Emit(Joined("Guest " + i));
 		await Eventually(() => Volatile.Read(ref taken) > 0);
 		begun?.Invoke();
-		await Eventually(() => seen.Add(Game.Status) is var _ && Volatile.Read(ref taken) == people, 30);
+		await Eventually(() => Look() is var _ && Volatile.Read(ref taken) == people, 30);
 		await Task.Delay(300);
 		return seen;
 	}

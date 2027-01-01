@@ -685,9 +685,15 @@ public sealed class ControlTests : IDisposable
 		async Task<HttpStatusCode> Add(string item) => (await browser.PostAsJsonAsync(One + "/workshop", new { item })).StatusCode;
 		Assert.Equal(HttpStatusCode.OK, await Add("https://steamcommunity.com/sharedfiles/filedetails/?id=1234567&searchtext=x"));
 		Assert.Equal(HttpStatusCode.Conflict, await Add("1234567"));
-		foreach (var bad in new[] { "", "hello", "1234404", "https://evil.example/?id=1234567", "https://steamcommunity.com/id/someone" }) Assert.Equal(HttpStatusCode.BadRequest, await Add(bad));
+		foreach (var bad in new[] { "", "hello", "99999999999999999999", "https://evil.example/?id=1234567", "https://steamcommunity.com/id/someone" }) Assert.Equal(HttpStatusCode.BadRequest, await Add(bad));
 		(await browser.DeleteAsync(One + "/workshop/3828570091")).EnsureSuccessStatusCode();
 		Assert.Equal([3840940270, 1234567], JsonSerializer.Deserialize<long[]>(File.ReadAllText(file))!);
+
+		// Steam says that it doesn't know an unlisted item, but the server can install it.
+		Assert.Equal(HttpStatusCode.OK, await Add("1234404"));
+		var unlisted = (await GetAsync(browser, One + "/workshop")).EnumerateArray().Last();
+		Assert.Equal("1234404", unlisted.GetProperty("id").GetString());
+		Assert.True(unlisted.GetProperty("missing").GetBoolean());
 
 		File.WriteAllText(file, "{ broken");
 		Assert.Equal(HttpStatusCode.Conflict, await Add("7654321"));

@@ -65,7 +65,6 @@ panel is off. You can also use [the addon without the panel](docs/install.md#wit
 - [The live connection](docs/install.md#the-live-connection) over the internet with HTTPS. It was tested with a real server and a real player on one computer
 - Starting the panel together with Windows, after really signing in to it
 - Updating the panel from a real release on GitHub. It was tested with a copy of the releases page on the same computer, on Windows, Linux and in Docker
-- Getting the addon from the Steam Workshop instead of from the panel
 - The translations. Nobody who speaks German, Spanish, French or Russian has checked them yet
 - Many real players. At most two people were on a server at a time. With 128 pretend players, 5,000 bans and 500,000 log entries, the panel and
   what the addon does all the time stayed quick. That says nothing about connections, voice or physics

@@ -93,7 +93,8 @@ public sealed class FileServerTests : IDisposable
 			await HangUpAsync(kind);
 			Assert.Equal(HttpStatusCode.OK, (await CommandAsync(browser, "ban", new { steamId = Player, minutes = 0 })).StatusCode);
 		}
-		Assert.Equal(HttpStatusCode.OK, (await CommandAsync(browser, "unban", new { steamId = Player })).StatusCode);
+		var unban = await CommandAsync(browser, "unban", new { steamId = Player });
+		Assert.Equal((HttpStatusCode.OK, $"Unbanned {Player}."), (unban.StatusCode, await MessageOf(unban)));
 		Assert.Equal(["ban", "unban"], _panel.Addon.Received.Select(c => c.Type));
 
 		(await browser.DeleteAsync(One + "/live-connection")).EnsureSuccessStatusCode();

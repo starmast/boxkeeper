@@ -241,17 +241,22 @@ public sealed class DebugLogTests : IDisposable
 		Assert.Equal("21:23:24 Generic  [player]: (chat)\nNavMesh: Loaded\n> say (chat)\n> kick [player]", hiding.Log("21:23:24 Generic  x: where do you live\nNavMesh: Loaded\n> say welcome Sam\n> kick Sam"));
 	}
 
-	/// <summary>A server that thousands have played on, with logs as long as they get.</summary>
+	/// <summary>A server that thousands have played on, with logs as long as they get. How long that takes depends on the computer, so a few names show what is usual.</summary>
 	[Fact]
 	public void Many_names_in_long_logs_dont_take_long()
 	{
-		var hiding = new Hiding([("A server", "[s001]")], Enumerable.Range(0, 20_000).Select(i => $"Player{i * 7919 % 100_003:x} of clan {i % 50}"), []);
 		var log = string.Concat(Enumerable.Range(0, 100_000).Select(i => $"2026/12/31 21:02:04.0005\t[Generic] Something happened near Player{i:x} of clan {i % 50}, at {i}\t\n"));
-		var clock = Stopwatch.StartNew();
-		hiding.Learn(log);
-		var hidden = hiding.Log(log);
-		Assert.Contains("[player]", hidden);
-		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{log.Length / 1_000_000} MB took {clock.Elapsed}.");
+		var (few, many) = (Hide(20), Hide(20_000));
+		Assert.True(many < few * 5 + TimeSpan.FromSeconds(5), $"{log.Length / 1_000_000} MB took {many}, and {few} with a few names.");
+
+		TimeSpan Hide(int names)
+		{
+			var hiding = new Hiding([("A server", "[s001]")], Enumerable.Range(0, names).Select(i => $"Player{i * 7919 % 100_003:x} of clan {i % 50}"), []);
+			var clock = Stopwatch.StartNew();
+			hiding.Learn(log);
+			Assert.Contains("[player]", hiding.Log(log));
+			return clock.Elapsed;
+		}
 	}
 
 	[Fact]

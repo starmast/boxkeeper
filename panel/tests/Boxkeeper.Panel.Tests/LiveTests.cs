@@ -112,7 +112,7 @@ public sealed class LiveTests : IDisposable
 		_panel.Addon.Rev++;
 		await Eventually(() => _panel.Game.Bans!.Entries.Count == 1);
 		Assert.False(IsLive);
-		Assert.Equal(ServerStatus.Online, _panel.Game.Status);
+		await Eventually(() => _panel.Game.Status == ServerStatus.Online);
 	}
 
 	[Fact]
@@ -134,6 +134,11 @@ public sealed class LiveTests : IDisposable
 		await Eventually(() => old.IsClosed && IsLive);
 		await Assert.ThrowsAnyAsync<Exception>(() => _panel.ConnectPluginAsync(key, version: 1));
 		Assert.False(plugin.IsClosed);
+
+		// Also when both got past the door at the same moment.
+		var first = Links.Find("s001");
+		using (var late = System.Net.WebSockets.WebSocket.CreateFromStream(new MemoryStream(), new() { IsServer = true })) await Links.ServeAsync("s001", "facepunch.sandbox", 1, late, CancellationToken.None);
+		Assert.Same(first, Links.Find("s001"));
 
 		// The same one after a restart does take its place.
 		using var again = await ConnectAsync(key);

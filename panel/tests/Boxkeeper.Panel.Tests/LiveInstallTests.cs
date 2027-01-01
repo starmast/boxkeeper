@@ -183,8 +183,12 @@ public sealed class LiveInstallTests : IDisposable
 		// A file is where a folder has to be.
 		Directory.CreateDirectory(Mounts);
 		File.WriteAllText(Plugin, "");
+		var looksDone = false;
+		_panel.Game.Changed += Look;
 		await DoAsync(browser, HttpMethod.Post);
+		_panel.Game.Changed -= Look;
 		Assert.NotNull(_panel.First.Control.Problem);
+		Assert.False(looksDone);
 		Assert.True(_panel.Game.Power.IsRunning);
 		Assert.NotEqual(started, _panel.Game.Power.StartedAt);
 		Assert.Equal("", _panel.Game.Config.LinkKey);
@@ -195,6 +199,8 @@ public sealed class LiveInstallTests : IDisposable
 		Assert.True(_panel.Game.Power.IsRunning);
 		Assert.True((await LookAsync(browser)).IsAdded);
 		(await browser.PostAsync(One + "/stop", null)).EnsureSuccessStatusCode();
+
+		void Look(string part) => looksDone |= _panel.First.Control is { Busy: null, Problem: null };
 	}
 
 	[Fact]

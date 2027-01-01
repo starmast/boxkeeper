@@ -76,14 +76,19 @@ public sealed class ServerControl(
 
 	private async Task FinishAsync(Text what, Func<CancellationToken, Task> work)
 	{
-		try { await HoldingTurnAsync(what, work); }
+		try { await HoldingTurnAsync(what, TryAsync); }
 		catch (OperationCanceledException) { }
-		catch (Exception e)
+
+		// The problem has to be there before the panel stops being busy. Otherwise this looks like a success for a moment.
+		async Task TryAsync(CancellationToken cancel)
 		{
-			if (e is not (ProblemException or DatabaseException)) logger.LogError(e, "{What} failed.", what);
-			Problem = e.Said();
-			server.Log("panel.problem", null, $"This didn't work: {what}. {Problem}");
-			server.Announce("server");
+			try { await work(cancel); }
+			catch (Exception e) when (e is not OperationCanceledException)
+			{
+				if (e is not (ProblemException or DatabaseException)) logger.LogError(e, "{What} failed.", what);
+				Problem = e.Said();
+				server.Log("panel.problem", null, $"This didn't work: {what}. {Problem}");
+			}
 		}
 	}
 

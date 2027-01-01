@@ -201,8 +201,7 @@ public static class ControlApi
 		var ids = await Workshop.ListAsync(here.Game.Files, cancel);
 		if (ids.Contains(id)) return Results.Conflict(new Problem($"That is already on the list."));
 
-		var item = (await workshop.DescribeAsync([id], cancel))[0];
-		if (item.Missing) return Bad($"Steam doesn't have a public Workshop item with that number.");
+		var item = (await workshop.DescribeAsync([id], cancel))[0]; // Steam doesn't describe an unlisted one, but servers can install it. The page says so.
 		await Workshop.SaveAsync(here.Game.Files, [.. ids, id], cancel);
 		here.Game.Log("panel.workshop", here.User.Actor, $"{here.User.Name} added {item.Title ?? id} from the Workshop.");
 		return Results.Ok(item);

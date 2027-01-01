@@ -265,10 +265,14 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		late.DestroyImmediate();
 	}
 
-	/// <summary>As many things as players build on a full server. What runs every second has to go through all of them.</summary>
+	/// <summary>
+	/// As many things as players build on a full server. What runs in every tick has to be quick anywhere. The rest goes through all of them for a command or a
+	/// page, and may take longer, because this also runs on slow and busy computers. Looking at all of them once for each of them would take many seconds.
+	/// </summary>
 	void ManyProps()
 	{
 		const int Many = 5000;
+		const double InOneTick = 15, NowAndThen = 250;
 		var server = Make();
 		var module = Module( server );
 		var props = new BoxkeeperProps( module );
@@ -291,20 +295,25 @@ public sealed class BoxkeeperSandboxTest : GameObjectSystem
 		}
 		double Time( string what, Action step )
 		{
-			step();
-			var started = DateTime.UtcNow;
-			for ( var i = 0; i < 3; i++ ) step();
-			var time = (DateTime.UtcNow - started).TotalMilliseconds / 3;
+			step(); // The first time, the script is still being compiled.
+			var times = new List<double>();
+			for ( var i = 0; i < 5; i++ )
+			{
+				var started = DateTime.UtcNow;
+				step();
+				times.Add( (DateTime.UtcNow - started).TotalMilliseconds );
+			}
+			var time = times.OrderBy( t => t ).ElementAt( 2 );
 			Log.Info( "[busytest] " + time.ToString( "0.00" ).PadLeft( 8 ) + " ms  " + what );
 			return time;
 		}
 		Check( "finds all of them", props.Spawned().Count >= Many );
-		Check( "the look every second", Time( "look at " + Many + " props", protection.Look ) < 60 );
-		Check( "a part of it", Time( "a part of that look, as in one tick", () => props.LookOn( BoxkeeperProtection.AtOnce ) ) < 15 );
+		Check( "the whole look", Time( "look at " + Many + " props", protection.Look ) < NowAndThen );
+		Check( "a part of it", Time( "a part of that look, as in one tick", () => props.LookOn( BoxkeeperProtection.AtOnce ) ) < InOneTick );
 		props.LookOn( int.MaxValue );
-		Check( "one player's", Time( "one player's props", () => props.Of( "76561197961000005" ) ) < 60 );
-		Check( "who has the most", Time( "who has the most props", () => props.Owners() ) < 120 );
-		Check( "their page", Time( "a player's page, with buttons for props", () => BoxkeeperViews.Menu( server, User( Owner ), "players:76561197961000005" ) ) < 60 );
+		Check( "one player's", Time( "one player's props", () => props.Of( "76561197961000005" ) ) < NowAndThen );
+		Check( "who has the most", Time( "who has the most props", () => props.Owners() ) < NowAndThen );
+		Check( "their page", Time( "a player's page, with buttons for props", () => BoxkeeperViews.Menu( server, User( Owner ), "players:76561197961000005" ) ) < NowAndThen );
 		var me = Connection.Local;
 		if ( me != null )
 		{

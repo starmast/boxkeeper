@@ -32,7 +32,7 @@ export function WorkshopPage() {
               <tr key={i.id}>
                 <td>
                   <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${i.id}`} target="_blank" rel="noreferrer"><strong>{i.title ?? i.id}</strong></a>
-                  {i.missing && <small className="error">{t("Steam doesn't have this item any more, or it is private.")}</small>}
+                  {i.missing && <small className="error">{t("Steam doesn't show this item to everyone. If it is unlisted, the server installs it all the same. If not, it is private or deleted.")}</small>}
                   {i.game && i.game !== server.game && <small className="error">{t("Made for {0}, so it won't work in this gamemode.", i.game)}</small>}
                 </td>
                 <td data-label={t('Updated')}>{i.updated ? fullDate(i.updated) : ''}</td>

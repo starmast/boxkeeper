@@ -6,6 +6,7 @@ using Boxkeeper.Panel.Connections;
 namespace Boxkeeper.Panel.Servers;
 
 /// <param name="Game">The gamemode it is made for, or null when it doesn't say.</param>
+/// <param name="Missing">Steam says that it doesn't have this item. It says the same about unlisted ones, which servers can install.</param>
 public sealed record WorkshopItem(string Id, string? Title, string? Game, long Updated, long Size, bool Missing);
 
 /// <summary>The Workshop items a server installs when it starts, from config/workshop.json.</summary>
@@ -24,7 +25,7 @@ public sealed partial class Workshop(IHttpClientFactory http, ILogger<Workshop> 
 	private static partial Regex Address { get; }
 
 	/// <summary>The number in a Workshop address, or in text that is only a number.</summary>
-	public static string? ReadId(string? text) => text is not null && Address.Match(text) is { Success: true } match ? match.Groups[1].Value : null;
+	public static string? ReadId(string? text) => text is not null && Address.Match(text) is { Success: true } match && ulong.TryParse(match.Groups[1].Value, out _) ? match.Groups[1].Value : null;
 
 	public static async Task<List<string>> ListAsync(IServerFiles files, CancellationToken cancel)
 	{
