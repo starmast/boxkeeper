@@ -2,6 +2,14 @@
 
 The newest version comes first. The panel tells its owner about a new one, and installs it under **Panel settings**.
 
+## 0.9.1
+
+- **Newer Steam accounts:** the IDs that start with 7656119 will run out. Boxkeeper now also takes the next ones, which start with 7656120. Before, those
+  players couldn't be banned, get a rank or sign in to the panel, and debug logs would have shown their IDs. Restart your servers after updating the panel,
+  so that they get the new addon too
+- **A security fix** for panels on Windows that use MySQL or MariaDB with `sslmode=verify-full` and `ssl-ca`: a certificate that the same authority made for another
+  computer was accepted ([GHSA-cwmm-6395-fr7q](https://github.com/mysql-net/MySqlConnector/security/advisories/GHSA-cwmm-6395-fr7q))
+
 ## 0.9.0
 
 The first public version, for trying it out. It has run on real s&box servers, but not yet with many players, so please keep backups.

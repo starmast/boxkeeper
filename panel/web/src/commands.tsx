@@ -145,7 +145,7 @@ function CommandForm({ command, target, current, ranks, send, onClose }: {
 export function SteamIdField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const wrong = value.trim() !== '' && !isSteamId(value.trim())
   return (
-    <Field label={t('Steam ID')} help={wrong ? t('A Steam ID has 17 digits and starts with 7656119.') : t('The 17-digit number that starts with 7656119.')}>
+    <Field label={t('Steam ID')} help={wrong ? t('A Steam ID has 17 digits and starts with 7656119 or 7656120.') : t('The 17-digit number that starts with 7656119 or 7656120.')}>
       <input value={value} onChange={(e) => onChange(e.target.value)} inputMode="numeric" spellCheck={false} required aria-invalid={wrong} className="code" />
     </Field>
   )

@@ -263,7 +263,7 @@ public static partial class SharingApi
 	private static IResult GiveRank(StaffRequest request, CurrentUser user, SharingStore store, Database database)
 	{
 		var id = request.SteamId?.Trim();
-		if (!SharingRules.IsSteamId(id)) return Bad($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119.");
+		if (!SharingRules.IsSteamId(id)) return Bad($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119 or 7656120.");
 		if (request.Minutes is < 0 or > MostMinutes) return Bad($"That isn't a valid length.");
 		var where = request.Where ?? SharingConfig.Everywhere;
 		Text? problem = null;
@@ -348,7 +348,7 @@ public static partial class SharingApi
 	private static IResult Give(string pool, string kind, PunishRequest request, CurrentUser user, SharingStore store, SharedLists lists, ServerList servers, Discord discord, Database database)
 	{
 		var id = request.SteamId?.Trim();
-		if (!SharingRules.IsSteamId(id)) return Bad($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119.");
+		if (!SharingRules.IsSteamId(id)) return Bad($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119 or 7656120.");
 		if (request.Minutes is null) return Bad($"Choose how long it lasts.");
 		return Act(pool, kind, id!, request, Deed.Give, user, store, lists, servers, discord, database);
 	}

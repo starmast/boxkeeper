@@ -215,7 +215,7 @@ public sealed class BoxkeeperDebugLog
 	public static string Hide( string text )
 	{
 		text = Regex.Replace( text, "[a-zA-Z][a-zA-Z0-9+.-]*://[^ \"'<>]+", "[address]" );
-		text = Regex.Replace( text, "7656119[0-9]{10}", "[Steam ID]" );
+		text = Regex.Replace( text, "76561[0-9]{12}", "[Steam ID]" );
 		text = Regex.Replace( text, "(?<![0-9.])[0-9]{1,3}([.][0-9]{1,3}){3}(?![0-9.]*[0-9])", "[IP]" );
 		foreach ( var name in Connection.All.Select( c => c.DisplayName ).Where( n => n != null && n.Length > 2 ).OrderByDescending( n => n.Length ).ToList() )
 			text = Regex.Replace( text, "(?<![a-zA-Z0-9_])" + Regex.Escape( name ) + "(?![a-zA-Z0-9_])", "[player]" );

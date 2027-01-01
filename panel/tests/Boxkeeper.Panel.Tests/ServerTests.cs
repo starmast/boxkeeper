@@ -130,6 +130,7 @@ public sealed class ServerTests : IDisposable
 	[InlineData("123", 5)]
 	[InlineData("..%2F..%2Fevil", 5)]
 	[InlineData("7656119796026572x", 5)]
+	[InlineData("76561210000000000", 5)]
 	[InlineData(Player, null)]
 	public async Task Bad_requests_are_never_sent(string steamId, int? minutes)
 	{

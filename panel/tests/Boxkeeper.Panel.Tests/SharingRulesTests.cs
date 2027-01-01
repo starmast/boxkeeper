@@ -9,6 +9,21 @@ public sealed class SharingRulesTests
 {
 	private const long Start = 1_800_000_000, Day = 86400;
 
+	[Theory]
+	[InlineData("76561197960265729", true)] // The first account
+	[InlineData("76561199999999999", true)]
+	[InlineData("76561200000000000", true)]
+	[InlineData("76561202255233023", true)] // The last one there can be
+	[InlineData("76561210000000000", false)]
+	[InlineData("76561189999999999", false)]
+	[InlineData("7656120000000000", false)]
+	[InlineData("765612000000000000", false)]
+	[InlineData("7656120000000000\n", false)]
+	[InlineData("7656120000000000x", false)]
+	[InlineData("", false)]
+	[InlineData(null, false)]
+	public void A_Steam_ID_is_recognised(string? text, bool isOne) => Assert.Equal(isOne, SharingRules.IsSteamId(text));
+
 	/// <summary>Does with its list what the addon does.</summary>
 	private sealed class Server(string id)
 	{

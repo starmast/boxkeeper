@@ -348,6 +348,14 @@ public sealed class BoxkeeperSelfTest : GameObjectSystem
 			Check( "short " + text, BoxkeeperText.Short( BoxkeeperText.ParseMinutes( text ) ) == text );
 		Check( "2 days", BoxkeeperText.Length( 2 * 86400 ) == "2 days" && BoxkeeperText.Length( 5400 + 1 ) == "2 hours" && BoxkeeperText.Length( 2 * 86400 - 1 ) == "2 days" );
 		Check( "steam id", BoxkeeperText.IsSteamId( Owner ) && !BoxkeeperText.IsSteamId( "7656119796026572x" ) && !BoxkeeperText.IsSteamId( "123" ) );
+
+		const string Newer = "76561200000012345"; // Steam runs out of numbers that start with 7656119.
+		Check( "a higher steam id", BoxkeeperText.IsSteamId( Newer ) && BoxkeeperText.IsSteamId( "76561202255233023" ) && !BoxkeeperText.IsSteamId( "76561210000000000" ) );
+		var s = Make();
+		Check( "a ban with one", Do( s, User( Mod ), "ban", Newer, 60, "Spam" ).Ok && s.Bans.Find( Newer ) != null && Do( s, User( Admin ), "unban", Newer ).Ok && s.Bans.Find( Newer ) == null );
+		s.Ranks.Set( Newer, "N", "admin", 0 );
+		Check( "a rank with one", Do( s, User( Newer ), "ban", Player, 60, "Spam" ).Ok );
+		Check( "hidden in the debug file", BoxkeeperDebugLog.Hide( "for " + Newer + " and " + Player ) == "for [Steam ID] and [Steam ID]" );
 		Check( "clean", BoxkeeperText.Clean( " a\nb ", 10 ) == "a b" && BoxkeeperText.Clean( "abcdef", 3 ) == "abc" );
 		Check( "split", string.Join( "|", BoxkeeperChat.Split( "!ban \"two words\"  2d x" ) ) == "!ban|two words|2d|x" );
 	}

@@ -264,7 +264,7 @@ public static class PanelApi
 	private static IResult AddOwner(OwnerRequest request, Owners owners, CurrentUser user, Database database)
 	{
 		var id = request.SteamId?.Trim() ?? "";
-		if (id.Length != 17 || !id.StartsWith("7656119", StringComparison.Ordinal) || !id.All(char.IsAsciiDigit)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119."));
+		if (!SharingRules.IsSteamId(id)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119 or 7656120."));
 		var name = request.Name?.Trim() is { Length: > 0 and <= 64 } given ? given : id;
 		owners.Add(new PanelOwner(id, name));
 		database.AddPanelActivity(Database.PanelItself, "panel.owner-added", user.Actor, $"{user.Name} made {name} an owner of the panel.");

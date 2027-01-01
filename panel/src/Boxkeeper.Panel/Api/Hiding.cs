@@ -71,7 +71,7 @@ public sealed partial class Hiding(IEnumerable<(string Is, string Becomes)> know
 	{
 		foreach (var line in log.AsSpan().EnumerateLines())
 		{
-			if (!line.Contains("7656119", StringComparison.Ordinal)) continue;
+			if (!line.Contains("76561", StringComparison.Ordinal)) continue;
 			if (NextToId.Match(line[Start(line)..].ToString()) is { Success: true } match && _players.Add(match.Groups[2].Value)) _names = null;
 		}
 	}
@@ -91,7 +91,7 @@ public sealed partial class Hiding(IEnumerable<(string Is, string Becomes)> know
 		// Chat looks like any other line, except that it begins with someone's name.
 		for (var colon = line.IndexOf(": ", start, StringComparison.Ordinal); colon >= 0 && colon - start <= 100; colon = line.IndexOf(": ", colon + 1, StringComparison.Ordinal))
 			if (_players.Contains(line[start..colon])) return line[..start] + "[player]: (chat)";
-		return line.Contains("7656119", StringComparison.Ordinal) ? line[..start] + NextToId.Replace(line[start..], "$1[player] [Steam ID]") : line;
+		return line.Contains("76561", StringComparison.Ordinal) ? line[..start] + NextToId.Replace(line[start..], "$1[player] [Steam ID]") : line;
 	}
 
 	/// <summary>Where the message begins, after the time and the part of the game that it is from.</summary>
@@ -181,7 +181,7 @@ public sealed partial class Hiding(IEnumerable<(string Is, string Becomes)> know
 	private static partial Regex Say { get; }
 
 	/// <summary>How the game writes who joined, left or was kicked, and its list of players.</summary>
-	[GeneratedRegex(@"^(Kicking |Kicked )?(\S.{0,63}?)(?: \[7656119\d{10}\]|\s{2,}7656119\d{10}\b)")]
+	[GeneratedRegex(@"^(Kicking |Kicked )?(\S.{0,63}?)(?: \[76561\d{12}\]|\s{2,}76561\d{12}\b)")]
 	private static partial Regex NextToId { get; }
 
 	[GeneratedRegex(@"\b[a-z][a-z0-9+.-]*://[^\s""'<>]+", RegexOptions.IgnoreCase)]
@@ -199,7 +199,7 @@ public sealed partial class Hiding(IEnumerable<(string Is, string Becomes)> know
 	[GeneratedRegex(@"((?:\b[A-Z]:)?[\\/]+(?:Users|home)[\\/]+)(?!runner\b|boxkeeper\b|Public\b)[^\\/\s""'<>|:]+", RegexOptions.IgnoreCase)]
 	private static partial Regex UserFolder { get; }
 
-	[GeneratedRegex(@"\b7656119\d{10}\b|\bSTEAM_\d:\d:\d+|\[?\bU:\d:\d+\]?", RegexOptions.IgnoreCase)]
+	[GeneratedRegex(@"\b76561\d{12}\b|\bSTEAM_\d:\d:\d+|\[?\bU:\d:\d+\]?", RegexOptions.IgnoreCase)]
 	private static partial Regex SteamId { get; }
 
 	[GeneratedRegex(@"(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*[0-9a-f:](?![\w:])|(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.]*\d)", RegexOptions.IgnoreCase)]

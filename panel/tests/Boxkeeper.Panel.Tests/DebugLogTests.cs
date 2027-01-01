@@ -37,11 +37,14 @@ public sealed class DebugLogTests : IDisposable
 		"2026/12/31 21:02:07.0008\t[Generic] \"sv_password\" = \"openSesame\", peer 203.0.113.9:27015\t\n" +
 		"Name                      Steam Id           State\n" +
 		"Yan Tan                   76561197960265798  Connected\n" +
+		"Uma Ito                   76561200000012345  Connected\n" +
+		"2026/12/31 21:02:08.0009\t[Generic] Uma Ito [76561200000012345] is connected\t\n" +
+		"2026/12/31 21:02:08.5009\t[Generic] Uma Ito: it is my new account\t\n" +
 		"2026/12/31 21:02:09.0009\t[Generic] Yan Tan was here\t\n" +
 		"2026/12/31 21:02:10.0010\t[Generic] System.NullReferenceException: Object reference not set, at Some.Addon.Tick()\t\n";
 
 	/// <summary>None of this may be in the file.</summary>
-	private string[] People => ["Zed", "Pat ", "Pat:", "Zoë", "Alex", "Yan", "Olive", "Ada", "Oyl", "oyl", "Elm Street", "swordfish", "hello there", "openSesame", "203.0", "7656119", _panel.Folder, _panel.ServerFolder];
+	private string[] People => ["Zed", "Pat ", "Pat:", "Zoë", "Alex", "Yan", "Olive", "Ada", "Oyl", "oyl", "Elm Street", "swordfish", "hello there", "openSesame", "203.0", "7656119", "765612", "Uma", "new account", _panel.Folder, _panel.ServerFolder];
 
 	private void WriteLogs()
 	{
@@ -188,7 +191,7 @@ public sealed class DebugLogTests : IDisposable
 		Assert.Contains("[name] couldn't open [s001]", files["panel/panel.log"]);
 		Assert.Contains("(while tidying up)", files["s001/debug.txt"]);
 		var log = files["s001/logs/sbox-server.log"];
-		foreach (var secret in new[] { "Zed", "Pat ", "Pat:", "Yan", "Olive", "Elm Street", "swordfish", "openSesame", "203.0", "7656119", _panel.ServerFolder }) Assert.DoesNotContain(secret, log);
+		foreach (var secret in new[] { "Zed", "Pat ", "Pat:", "Yan", "Olive", "Elm Street", "swordfish", "openSesame", "203.0", "7656119", "765612", "Uma", "new account", _panel.ServerFolder }) Assert.DoesNotContain(secret, log);
 	}
 
 	[Fact]

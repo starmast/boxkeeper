@@ -180,7 +180,10 @@ public static class SharingRules
 	/// <summary>Whether an entry can be used. A server at a game host can write anything into its files.</summary>
 	private static bool IsSound(string? steamId, long changed, long now) => changed > 0 && changed < now + FurthestAhead && IsSteamId(steamId);
 
-	public static bool IsSteamId(string? text) => text is { Length: 17 } && text.StartsWith("7656119", StringComparison.Ordinal) && text.All(char.IsAsciiDigit);
+	/// <summary>Whether this can be the Steam ID of a player.</summary>
+	/// <remarks>Steam counts up from 76561197960265728 and has room until 76561202255233023, so the ones that start with 7656119 run out.</remarks>
+	public static bool IsSteamId(string? text) =>
+		text is { Length: 17 } && (text.StartsWith("7656119", StringComparison.Ordinal) || text.StartsWith("7656120", StringComparison.Ordinal)) && text.All(char.IsAsciiDigit);
 
 	private static bool IsSame(Punishment a, Punishment b) => (a.Changed, a.Until, a.Reason) == (b.Changed, b.Until, b.Reason);
 

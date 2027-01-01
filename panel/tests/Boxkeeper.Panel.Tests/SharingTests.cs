@@ -70,6 +70,24 @@ public sealed class SharingTests : IDisposable
 		Assert.Equal(count, _panel.Addon.Received.Count + two.Received.Count);
 	}
 
+	/// <summary>Steam runs out of numbers that start with 7656119.</summary>
+	[Fact]
+	public async Task Accounts_with_higher_numbers_can_sign_in_and_be_banned()
+	{
+		const string Newer = "76561200000012345", Newest = "76561202255233023";
+		var recovery = await _panel.SetUpAsync();
+		var (two, _) = await _panel.AddServerAsync(recovery, "Two");
+		await OkAsync(recovery.PostAsJsonAsync("/api/panel/owners", new { steamId = Newest, name = "Nora" }));
+
+		var owner = await _panel.SteamBrowserAsync(Newest);
+		foreach (var server in new[] { One, Two }) await OkAsync(owner.PostAsync(server + "/claim", null)); // Owning the panel alone gives no rank in the game.
+		await OkAsync(ShareAsync(owner, AllKinds));
+		await OkAsync(Command(owner, One, "ban", new { steamId = Newer, minutes = 0, reason = "Spam" }));
+		await Eventually(() => Has(_panel.Addon, Newer) && Has(two, Newer));
+		await OkAsync(Command(owner, Two, "unban", new { steamId = Newer }));
+		await Eventually(() => !Has(_panel.Addon, Newer) && !Has(two, Newer));
+	}
+
 	[Fact]
 	public async Task Groups_keep_to_themselves()
 	{

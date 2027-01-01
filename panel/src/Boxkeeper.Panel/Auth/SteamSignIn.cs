@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
+using Boxkeeper.Panel.Servers;
 
 namespace Boxkeeper.Panel.Auth;
 
@@ -16,7 +17,7 @@ public sealed partial class SteamSignIn(HttpClient http, IOptions<SteamOptions> 
 	private const string Namespace = "http://specs.openid.net/auth/2.0";
 	private const string AnyIdentity = Namespace + "/identifier_select";
 
-	[GeneratedRegex(@"^https://steamcommunity\.com/openid/id/(7656119[0-9]{10})\z")]
+	[GeneratedRegex(@"^https://steamcommunity\.com/openid/id/([0-9]{17})\z")]
 	private static partial Regex SteamIdentity { get; }
 
 	public string RedirectUrl(string site, string returnTo) => QueryHelpers.AddQueryString(options.Value.Endpoint, new Dictionary<string, string?>
@@ -44,7 +45,7 @@ public sealed partial class SteamSignIn(HttpClient http, IOptions<SteamOptions> 
 
 		var claimed = Field("claimed_id");
 		var match = SteamIdentity.Match(claimed);
-		if (!match.Success || Field("identity") != claimed) return null;
+		if (!match.Success || !SharingRules.IsSteamId(match.Groups[1].Value) || Field("identity") != claimed) return null;
 
 		question["openid.mode"] = "check_authentication";
 		using var response = await http.PostAsync(options.Value.Endpoint, new FormUrlEncodedContent(question), cancel);

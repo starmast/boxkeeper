@@ -5,7 +5,7 @@ public static class BoxkeeperText
 
 	/// <summary>Is this a normal player's 64-bit Steam ID?</summary>
 	public static bool IsSteamId( string text ) =>
-		text != null && text.Length == 17 && text.StartsWith( "7656119" ) && text.All( c => c >= '0' && c <= '9' );
+		text != null && text.Length == 17 && (text.StartsWith( "7656119" ) || text.StartsWith( "7656120" )) && text.All( c => c >= '0' && c <= '9' );
 
 	/// <summary>One line, no control characters, and not too long.</summary>
 	public static string Clean( string text, int maxLength )

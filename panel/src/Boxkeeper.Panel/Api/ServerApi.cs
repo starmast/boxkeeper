@@ -63,9 +63,6 @@ public static class ServerApi
 		};
 	}
 
-	private static bool IsSteamId(string? text) =>
-		text is { Length: 17 } && text.StartsWith("7656119", StringComparison.Ordinal) && text.All(char.IsAsciiDigit);
-
 	/// <summary>The commands this person can use from here, whichever gamemode they come from.</summary>
 	private static IEnumerable<AboutCommand> Usable(Here here) =>
 		(here.Game.About?.Commands ?? []).Where(c => c.Permission is { } needed && !InGameOnly.Contains(c.Type) && here.User.Can(here.Game, needed));
@@ -81,8 +78,8 @@ public static class ServerApi
 		if (command is not null && !here.User.Can(here.Game, command.Permission!)) return Results.Json(new Problem($"Your rank doesn't allow that."), statusCode: StatusCodes.Status403Forbidden);
 
 		var takes = command?.Takes ?? "";
-		if ((args.SteamId is not null || takes.StartsWith("player", StringComparison.Ordinal)) && !IsSteamId(args.SteamId))
-			return Results.BadRequest(new Problem($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119."));
+		if ((args.SteamId is not null || takes.StartsWith("player", StringComparison.Ordinal)) && !SharingRules.IsSteamId(args.SteamId))
+			return Results.BadRequest(new Problem($"That isn't a valid Steam ID. It has 17 digits and starts with 7656119 or 7656120."));
 		if (type is "ban" or "gag" or "mute" or "jail" or "ban.edit" && args.Minutes is null) return Results.BadRequest(new Problem($"Choose how long it lasts."));
 
 		var outcome = await here.Game.SendAsync(here.User.Actor, type, args, cancel);
@@ -221,7 +218,7 @@ public static class ServerApi
 	/// <summary>When a player was here, and how each visit ended.</summary>
 	private static IResult Visits(string steamId, Here here, Database database, long? before)
 	{
-		if (!IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
+		if (!SharingRules.IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
 		var all = MaySeeAlts(here);
 		return Results.Ok(database.Visits(here.Game.Id, steamId, before ?? long.MaxValue, VisitsAtOnce).Select(v => v with { Owner = all ? v.Owner : null, Computer = all ? Short(v.Computer) : null }));
 	}
@@ -234,7 +231,7 @@ public static class ServerApi
 	/// <summary>Everything the server knows about one player.</summary>
 	private static IResult Player(string steamId, Here here, Database database, SteamAccounts accounts, ServerList servers, SharingStore sharing, Playtime playtime)
 	{
-		if (!IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
+		if (!SharingRules.IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
 		var server = here.Game;
 		var known = database.FindPlayers(server.Id, steamId, 1).FirstOrDefault();
 		var records = (server.History?.Entries ?? []).Where(r => r.SteamId == steamId && (r.Type != "note" || here.User.Can(server, "boxkeeper.notes"))).OrderByDescending(r => r.Number);
@@ -278,7 +275,7 @@ public static class ServerApi
 	/// <summary>What this person's other servers know about a player. Only those they can open, and only what they may see there.</summary>
 	private static IResult Elsewhere(string steamId, Here here, ServerList servers, Database database, Playtime playtime)
 	{
-		if (!IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
+		if (!SharingRules.IsSteamId(steamId)) return Results.BadRequest(new Problem($"That isn't a valid Steam ID."));
 		var found = new List<object>();
 		foreach (var server in servers.All.Select(s => s.Game).Where(s => s.Id != here.Game.Id && here.User.Can(s, "panel.access")))
 		{

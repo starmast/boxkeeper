@@ -186,7 +186,7 @@ public static class PublicApi
 		if (request is null) return Bad(StatusCodes.Status400BadRequest, "bad-request", $"Send JSON, with the header Content-Type: application/json.");
 
 		var isForEveryone = action.Name == "announce";
-		if (!isForEveryone && !SharingRules.IsSteamId(request.SteamId)) return Bad(StatusCodes.Status400BadRequest, "bad-request", $"That isn't a valid Steam ID. It has 17 digits and starts with 7656119.");
+		if (!isForEveryone && !SharingRules.IsSteamId(request.SteamId)) return Bad(StatusCodes.Status400BadRequest, "bad-request", $"That isn't a valid Steam ID. It has 17 digits and starts with 7656119 or 7656120.");
 		if (action.NeedsLength && request.Minutes is null or < 0) return Bad(StatusCodes.Status400BadRequest, "bad-request", $"\"minutes\" says how long it lasts. 0 is for good.");
 		if (action.Command is "announce" or "tell" && string.IsNullOrWhiteSpace(request.Text)) return Bad(StatusCodes.Status400BadRequest, "bad-request", $"Write something in \"text\".");
 

@@ -49,7 +49,7 @@ export function duration(minutes: number) {
 export const size = (bytes: number) =>
   bytes >= 1e9 ? t('{0} GB', (bytes / 1e9).toFixed(1)) : bytes >= 1e6 ? t('{0} MB', (bytes / 1e6).toFixed(1)) : t('{0} KB', Math.max(1, Math.round(bytes / 1000)))
 
-export const isSteamId = (text: string) => /^7656119\d{10}$/.test(text)
+export const isSteamId = (text: string) => /^76561(19|20)\d{10}$/.test(text)
 
 /** What someone without a Steam ID is called comes from Boxkeeper itself, such as "Recovery sign-in". */
 export const actorName = (actor?: Actor | null) => (actor?.kind === 'console' ? maybe(actor.name) : actor?.kind === 'key' ? t('{0} (key)', actor.name ?? '') : actor?.name) || actor?.steamId || t('Someone')
