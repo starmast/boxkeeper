@@ -4,7 +4,7 @@
 /// </summary>
 public sealed class BoxkeeperHost : GameObjectSystem, Component.INetworkListener, IChatEvent, Component.IDamageable.IEvents
 {
-	public const string Version = "0.9.0";
+	public const string Version = "0.9.1";
 
 	BoxkeeperServer _server;
 	BoxkeeperChat _chat;

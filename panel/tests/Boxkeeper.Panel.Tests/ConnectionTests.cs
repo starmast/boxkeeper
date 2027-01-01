@@ -84,14 +84,15 @@ public sealed class ConnectionTests : IDisposable
 	public void A_visit_lasts_until_the_panel_saw_the_server_stop()
 	{
 		var database = _panel.Services.GetRequiredService<Database>();
+		var earlier = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 10_000; // Not years ago. The panel deletes what is that old, and it does so right after the start.
 		void Add(string epoch, long seq, long at, string type) => database.AddEvents("s009", epoch, [new AddonEvent(seq, at, type, null, Sam, "Sam", null, null, null, null, null, null)]);
-		Add("a", 1, 100, "player.join");
-		Add("a", 2, 160, "kick");
-		Add("b", 1, 900, "addon.start");
-		Add("b", 2, 1000, "player.join");
+		Add("a", 1, earlier + 100, "player.join");
+		Add("a", 2, earlier + 160, "kick");
+		Add("b", 1, earlier + 900, "addon.start");
+		Add("b", 2, earlier + 1000, "player.join");
 		var stopped = database.AddPanelActivity("s009", "panel.stop", null, $"The panel stopped the server.").At;
 		Add("c", 1, stopped + 500, "addon.start");
-		Assert.Equal([stopped, 160], database.Visits("s009", Sam, long.MaxValue, 10).Select(v => v.LeftAt!.Value));
+		Assert.Equal([stopped, earlier + 160], database.Visits("s009", Sam, long.MaxValue, 10).Select(v => v.LeftAt!.Value));
 	}
 
 	[Fact]
@@ -170,7 +171,7 @@ public sealed class ConnectionTests : IDisposable
 		_panel.Addon.Join(Sam, "Sam", Home);
 		await CaughtUpAsync();
 		var database = _panel.Services.GetRequiredService<Database>();
-		database.AddEvents("s002", "x", [new AddonEvent(1, 5, "player.computer", null, Casey, "Casey", null, null, null, null, null, null) { Computer = Home }]);
+		database.AddEvents("s002", "x", [new AddonEvent(1, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "player.computer", null, Casey, "Casey", null, null, null, null, null, null) { Computer = Home }]);
 		Assert.Empty(database.OnSameComputer("s001", Sam));
 		Assert.Empty(database.OnSameComputer("s002", Casey));
 
