@@ -21,7 +21,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
     <PackageReference Include="MySqlConnector" Version="3.1.0" />
-    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
   </ItemGroup>
 
