@@ -159,7 +159,8 @@ public sealed record SharedEntry(Punishment Entry, string? Origin = null, bool I
 /// <param name="Seen">Which edition of each punishment it had when the panel last looked. Changes along with the comparing.</param>
 /// <param name="StrengthOf">How strong someone's rank is there.</param>
 /// <param name="Ahead">How many seconds its clock is ahead.</param>
-public sealed record Member(string Id, string Name, bool Gives, PunishmentFile List, Dictionary<string, long> Seen, Func<string, int> StrengthOf, long Ahead = 0);
+/// <param name="IsWaiting">Whether it hasn't answered yet to what the panel sent. It may have that already, and someone there may have changed it since.</param>
+public sealed record Member(string Id, string Name, bool Gives, PunishmentFile List, Dictionary<string, long> Seen, Func<string, int> StrengthOf, long Ahead = 0, bool IsWaiting = false);
 
 /// <summary>
 /// Compares the lists of several servers. It looks at what is there instead of passing on what happens, so nothing is lost when a server or the
@@ -205,14 +206,14 @@ public static class SharingRules
 			{
 				var there = shared.GetValueOrDefault(entry.SteamId);
 				if (there is { IsLifted: false } && IsSame(entry, there.Entry)) member.Seen[entry.SteamId] = entry.Changed;
-				else if (!member.Gives || entry.Locked) continue;
+				else if (!member.Gives || entry.Locked || IsUnclear(there, member)) continue;
 				else if (IsNewer(entry, there, member)) Put(entry, there, member);
 				else if (there is { IsLifted: false } && entry.Changed != member.Seen.GetValueOrDefault(entry.SteamId)) Outnumber(there, entry.Changed);
 			}
 
 			foreach (var lifted in (member.List.Lifted ?? []).Where(l => member.Gives && IsSound(l.SteamId, l.Changed, now)))
 			{
-				if (shared.GetValueOrDefault(lifted.SteamId) is not { IsLifted: false } there || lifted.Changed <= there.Changed) continue;
+				if (shared.GetValueOrDefault(lifted.SteamId) is not { IsLifted: false } there || lifted.Changed <= there.Changed || IsUnclear(there, member)) continue;
 				if (member.Seen.GetValueOrDefault(lifted.SteamId) != there.Changed)
 				{
 					// The server didn't know the newest edition, so they ended another one, and this one is still to come there.
@@ -244,6 +245,9 @@ public static class SharingRules
 			changed.Add(entry.SteamId);
 		}
 	}
+
+	/// <summary>Whether only the server's answer can tell if it had the shared one when someone there changed or ended it.</summary>
+	private static bool IsUnclear(SharedEntry? there, Member member) => member.IsWaiting && there is { IsLifted: false } && member.Seen.GetValueOrDefault(there.Entry.SteamId) != there.Changed;
 
 	/// <summary>Whether an entry on a server should count instead of the shared one.</summary>
 	private static bool IsNewer(Punishment entry, SharedEntry? there, Member member)

@@ -59,13 +59,7 @@ public sealed class FakeHost : IAsyncDisposable
 
 	public static async Task<FakeHost> StartAsync(string root)
 	{
-		int port;
-		using (var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
-		{
-			probe.Start();
-			port = ((IPEndPoint)probe.LocalEndpoint).Port;
-		}
-		var host = new FakeHost(root, port);
+		var host = new FakeHost(root, PanelFixture.FreePort());
 		await host._app.StartAsync();
 		return host;
 	}

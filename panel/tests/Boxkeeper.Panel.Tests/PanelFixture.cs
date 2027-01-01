@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using FakeServer;
 using Microsoft.AspNetCore.Hosting;
@@ -56,12 +57,33 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 	/// <summary>Where the plugin of a server on this computer may call the panel. Real panels all use the same few, but many tests run at once.</summary>
 	public IReadOnlyList<int> DoorPorts { get; init; } = [FreePort()];
 
-	private static int FreePort()
+	/// <summary>
+	/// A port that only one test gets. One that the system picks can be gone again before the test uses it, because every connection takes one of those
+	/// too. So these are lower, where the system doesn't pick any.
+	/// </summary>
+	public static int FreePort()
 	{
-		using var probe = new TcpListener(IPAddress.Loopback, 0);
-		probe.Start();
-		return ((IPEndPoint)probe.LocalEndpoint).Port;
+		while (true)
+		{
+			var port = Interlocked.Increment(ref _lastPort);
+			try
+			{
+				using var probe = new TcpListener(IPAddress.Loopback, port);
+				probe.Start();
+				return port;
+			}
+			catch (SocketException) { } // Another program has it.
+		}
 	}
+
+	private static int _lastPort = Random.Shared.Next(20000, 29000);
+
+	/// <summary>
+	/// The tests, their panels and the pretend servers share one pool of threads. With few processors it starts small, and grows by one thread in some
+	/// seconds while the computer is busy. Until then nothing that waits goes on, and servers look offline.
+	/// </summary>
+	[ModuleInitializer]
+	internal static void HaveEnoughThreads() => ThreadPool.SetMinThreads(100, 100);
 
 	/// <summary>Short times, which suit most tests.</summary>
 	public static Patience Impatient { get; } = new()
@@ -148,6 +170,26 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 			services.AddHttpClient<SteamSignIn>().ConfigurePrimaryHttpMessageHandler(() => Steam);
 			foreach (var name in new[] { "steam", "discord", "downloads" }) services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => Internet);
 		});
+	}
+
+	/// <summary>
+	/// While a panel is being built, the test host changes every web server that it builds, also the one that plugins call. That one wouldn't listen
+	/// anywhere then. So nothing in the panel starts before the test host is done.
+	/// </summary>
+	protected override IHost CreateHost(IHostBuilder builder)
+	{
+		var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		builder.ConfigureServices(services => services.Insert(0, ServiceDescriptor.Singleton<IHostedService>(new Gate(built.Task))));
+		var host = builder.Build();
+		built.SetResult();
+		host.Start();
+		return host;
+	}
+
+	private sealed class Gate(Task isOpen) : IHostedService
+	{
+		public Task StartAsync(CancellationToken cancellationToken) => isOpen;
+		public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 	}
 
 	/// <summary>The same panel after a restart, with the data that is on the disk. This one no longer follows its servers.</summary>

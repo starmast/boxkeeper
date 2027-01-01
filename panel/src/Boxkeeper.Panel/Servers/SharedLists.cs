@@ -87,9 +87,9 @@ public sealed class SharedLists(ServerList servers, SharingStore store, SharedCo
 	/// <summary>Whether a server has the newest shared ranks and staff.</summary>
 	public bool HasStaff(GameServer server) => (server.Snapshot?.SharedRev ?? 0) == (store.StaffFor(server.Id)?.Rev ?? 0);
 
-	private static Member? MemberOf(GameServer server, SharingConfig config, string kind, Dictionary<string, long> seen) =>
+	private Member? MemberOf(GameServer server, SharingConfig config, string kind, Dictionary<string, long> seen) =>
 		server.CanShare == true && server.ReadList(kind) is { } list
-			? new Member(server.Id, NameOf(server), !config.OnlyReceive.Contains(server.Id), list, seen, id => server.RankOf(id)?.Immunity ?? 0, server.ClockAhead) : null;
+			? new Member(server.Id, NameOf(server), !config.OnlyReceive.Contains(server.Id), list, seen, id => server.RankOf(id)?.Immunity ?? 0, server.ClockAhead, _sending.ContainsKey(server.Id)) : null;
 
 	private static string NameOf(GameServer server) => SharingRules.Clean(server.DisplayName, 64);
 

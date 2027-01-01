@@ -35,6 +35,7 @@ public sealed class SharingRulesTests
 		public Dictionary<string, int> Ranks { get; } = [];
 		public bool Gives { get; set; } = true;
 		public long Ahead { get; init; }
+		public bool IsWaiting { get; set; }
 
 		public Punishment? Find(string player) => Bans.FirstOrDefault(b => b.SteamId == player);
 		private long Next(long now) => Last = Math.Max(now + Ahead, Last + 1);
@@ -73,7 +74,7 @@ public sealed class SharingRulesTests
 		private PunishmentFile _read = new(0, []);
 
 		public void Read() => _read = new PunishmentFile(1, [.. Bans]) { Lifted = [.. Lifted], Last = Last };
-		public Member Member() => new(id, "Server " + id, Gives, _read, Seen, p => Ranks.GetValueOrDefault(p), Ahead);
+		public Member Member() => new(id, "Server " + id, Gives, _read, Seen, p => Ranks.GetValueOrDefault(p), Ahead, IsWaiting);
 	}
 
 	private readonly Dictionary<string, SharedEntry> _shared = [];
@@ -122,6 +123,30 @@ public sealed class SharingRulesTests
 		Settle(Start + 6, a, b, c);
 		Assert.All([a, b, c], s => Assert.Null(s.Find(Player)));
 		Assert.Equal(Admin, _shared[Player].LiftedBy!.SteamId);
+	}
+
+	/// <summary>The panel reads the server's list before it reads the answer that says what had arrived.</summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void What_someone_does_right_after_a_ban_arrives_counts(bool isUnban)
+	{
+		var (a, b) = (new Server("a"), new Server("b"));
+		a.Ban(Player, Start, 0);
+		Settle(Start + 1, a, b);
+		var arrived = b.Seen[Player];
+		b.Seen.Remove(Player);
+		if (isUnban) b.Unban(Player, Start + 2); else b.Ban(Player, Start + 2, Start + Day, "Shorter");
+
+		b.IsWaiting = true;
+		b.Read();
+		SharingRules.Collect(_shared, [a.Member(), b.Member()], Start + 3);
+		Assert.Equal(arrived, _shared[Player].Changed);
+
+		b.IsWaiting = false;
+		b.Seen[Player] = arrived;
+		Settle(Start + 4, a, b);
+		Assert.All([a, b], s => Assert.Equal(isUnban ? null : "Shorter", s.Find(Player)?.Reason));
 	}
 
 	[Theory]

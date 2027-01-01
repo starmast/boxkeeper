@@ -37,6 +37,14 @@ public sealed class LiveInstallTests : IDisposable
 		return (settings.GetProperty("address").GetString()!, settings.GetProperty("key").GetString()!);
 	}
 
+	private static bool IsOpen(int port)
+	{
+		using var client = new TcpClient();
+		try { client.Connect(IPAddress.Loopback, port); }
+		catch (SocketException) { return false; }
+		return true;
+	}
+
 	/// <summary>Calls the panel at a real port, as the game does.</summary>
 	private static async Task<ClientWebSocket> CallAsync(string address, string key)
 	{
@@ -92,6 +100,7 @@ public sealed class LiveInstallTests : IDisposable
 		}
 
 		await DoAsync(browser, HttpMethod.Delete);
+		await Eventually(() => LookAsync(browser).Result is { IsConnected: false }); // The link takes a moment to end.
 		Assert.Equal(new Live(false, false, false, false, null), await LookAsync(browser));
 		Assert.Empty(Directory.GetFiles(Plugin, "*", SearchOption.AllDirectories));
 		Assert.False(File.Exists(Settings));
@@ -110,8 +119,7 @@ public sealed class LiveInstallTests : IDisposable
 
 		// The old one still has the port, so the new one needs another, as when some other program took it.
 		await using var later = await _panel.RestartAsync();
-		_ = later.Services;
-		await Task.Delay(500);
+		await Eventually(() => later.Services.GetRequiredService<LocalDoor>().Problem is not null);
 		Assert.Equal(address, Read().Address);
 		Assert.Contains("use the ports", later.Services.GetRequiredService<LocalDoor>().Problem?.ToString(), StringComparison.Ordinal);
 
@@ -119,7 +127,7 @@ public sealed class LiveInstallTests : IDisposable
 		await _panel.Services.GetRequiredService<LocalDoor>().DisposeAsync();
 		await using var last = await _panel.RestartAsync();
 		_ = last.Services;
-		await Eventually(() => last.Services.GetRequiredService<LocalDoor>().Problem is null);
+		await Eventually(() => IsOpen(_panel.DoorPorts[0]));
 		using var socket = await CallAsync(address, key);
 		Assert.Equal(WebSocketState.Open, socket.State);
 	}
@@ -134,6 +142,7 @@ public sealed class LiveInstallTests : IDisposable
 		Directory.CreateDirectory(Mounts);
 		var browser = await _panel.SetUpAsync(addonRunning: false);
 		await DoAsync(browser, HttpMethod.Post);
+		Assert.Null(_panel.First.Control.Problem);
 		Assert.Equal($"ws://localhost:{_panel.DoorPorts[1]}/api/link", Read().Address);
 	}
 

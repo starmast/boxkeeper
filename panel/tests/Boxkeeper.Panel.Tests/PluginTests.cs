@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Boxkeeper.Panel.Connections;
 using Boxkeeper.Panel.Connections.Plugin;
 using Boxkeeper.Panel.Protocol;
 using Boxkeeper.Panel.Servers;
@@ -69,6 +70,30 @@ public sealed class PluginTests : IDisposable
 		Assert.Contains("isn't connected", _panel.Game.Trouble?.ToString(), StringComparison.Ordinal);
 		using var again = await ConnectAsync(key);
 		await Eventually(() => _panel.Game.Status == ServerStatus.Online);
+	}
+
+	/// <summary>Then the panel uses the server's files. It only does that for problems that it knows.</summary>
+	[Fact]
+	public async Task A_link_that_breaks_while_the_panel_asks_is_gone()
+	{
+		using var link = new PluginLink("facepunch.sandbox", PluginLinks.Live, new BrokenSocket(), TimeSpan.FromSeconds(1), () => { });
+		var problem = await Assert.ThrowsAsync<ProblemException>(() => link.AskAsync(new PluginRequest(0, "write"), CancellationToken.None));
+		Assert.Contains("disconnected", problem.Text.ToString(), StringComparison.Ordinal);
+	}
+
+	/// <summary>Fails like the sockets of ASP.NET's test server do when the other end is gone.</summary>
+	private sealed class BrokenSocket : WebSocket
+	{
+		public override WebSocketCloseStatus? CloseStatus => null;
+		public override string? CloseStatusDescription => null;
+		public override WebSocketState State => WebSocketState.Open;
+		public override string? SubProtocol => null;
+		public override void Abort() { }
+		public override void Dispose() { }
+		public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken cancel) => throw new IOException();
+		public override Task CloseOutputAsync(WebSocketCloseStatus status, string? description, CancellationToken cancel) => throw new IOException();
+		public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancel) => throw new IOException();
+		public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool isEnd, CancellationToken cancel) => throw new IOException();
 	}
 
 	[Fact]

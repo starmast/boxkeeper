@@ -154,7 +154,7 @@ public sealed class PluginLink(string game, int version, WebSocket socket, TimeS
 			return reply.Error is { } error ? throw new ProblemException($"The server's plugin says: {(error.Length > 200 ? error[..200] : error)}") : reply;
 		}
 		catch (TimeoutException e) { throw new ProblemException($"The server's plugin didn't answer in time.", e); }
-		catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException || (e is OperationCanceledException && !cancel.IsCancellationRequested)) { throw Gone(); }
+		catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException or InvalidOperationException || (e is OperationCanceledException && !cancel.IsCancellationRequested)) { throw Gone(); }
 		finally { _waiting.TryRemove(request.Id, out _); }
 	}
 
