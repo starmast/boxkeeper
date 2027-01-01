@@ -7,8 +7,9 @@ updates:
     schedule: { interval: monthly }
     groups:
       dotnet: { update-types: [minor, patch] }
-    ignore: # These belong to .NET 10, which gets updates until November 2028.
+    ignore: # These belong to .NET 10, which gets updates until November 2028. Npgsql 11 brings parts of .NET 11 along.
       - { dependency-name: "Microsoft.*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "Npgsql", update-types: ["version-update:semver-major"] }
 
   - package-ecosystem: npm
     directory: /panel/web
