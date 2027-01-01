@@ -17,8 +17,8 @@ If the game server is at a game host, see [rented servers](rented-servers.md) as
 
 ## Windows
 
-1. Unpack `boxkeeper-…-windows.zip` somewhere you'll keep it, such as Documents. Not in Program Files: the panel keeps its data next to
-   the program.
+1. Download `boxkeeper-…-windows.zip` from the [newest release](../../../releases/latest), and unpack it somewhere you'll keep it, such as Documents. Not in
+   Program Files: the panel keeps its data next to the program.
 2. Double-click `Boxkeeper.exe`. Your browser opens with a setup code already filled in.
 3. Choose a recovery password, then [add a server](#adding-a-server).
 
@@ -31,11 +31,11 @@ To start the panel together with Windows, turn on **Start when I sign in to Wind
 
 ## Linux
 
-For a 64-bit Intel or AMD computer with systemd, such as one with Ubuntu, Debian or Fedora. Each release on the [releases page](../../../releases) shows one
-line to copy, which looks like this:
+For a 64-bit Intel or AMD computer with systemd, such as one with Ubuntu, Debian or Fedora. This line installs the newest
+release:
 
 ```
-curl -fsSL https://github.com/<project>/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://github.com/starmast/boxkeeper/releases/latest/download/install.sh | sudo bash
 ```
 
 It adds what the game server needs, puts the program in `/opt/boxkeeper` and its data in `/var/lib/boxkeeper`, and sets up a service with an account of its
@@ -43,7 +43,8 @@ own, so that the panel starts with the computer. At the end it shows the setup c
 read [the script](../packaging/install.sh) first.
 
 - **With a name of your own:** put `-s -- --public-url https://panel.example.com` after `sudo bash`. See [HTTPS](#https).
-- **Without internet access:** unpack the download for Linux there, and run `sudo bash boxkeeper/install.sh`.
+- **Without internet access:** unpack `boxkeeper-…-linux.tar.gz` from the [newest release](../../../releases/latest) there, and run
+  `sudo bash boxkeeper/install.sh`.
 - **To take it off again:** put `-s -- --remove` after `sudo bash`. The data stays, and it says how to delete that too.
 - **Only to try it:** unpack the download and run `./boxkeeper/boxkeeper`. Nothing gets installed.
 
@@ -51,19 +52,19 @@ read [the script](../packaging/install.sh) first.
 
 ## Docker
 
-The image has everything the panel and the game server need. Each release on the [releases page](../../../releases) names its image, which goes at the end
-of the first line:
+The image has everything the panel and the game server need. It is for 64-bit Intel and AMD computers.
 
 ```
-docker run -d --name boxkeeper --restart unless-stopped --stop-timeout 60 -p 127.0.0.1:40125:40125 -v boxkeeper:/data <image>
+docker run -d --name boxkeeper --restart unless-stopped --stop-timeout 60 -p 127.0.0.1:40125:40125 -v boxkeeper:/data ghcr.io/starmast/boxkeeper
 docker logs boxkeeper
 ```
 
 The log shows the setup code. Open `http://localhost:40125`. Everything is kept in the volume `boxkeeper`, including game servers. Turn on
 **Start it together with this panel** in a server's settings, so that it also returns after the container restarts.
 
-For a panel at a name of your own with HTTPS, use the file `compose.yml` from the releases page instead. It says how at the top. To build the image
-yourself, run `docker build -f packaging/Dockerfile -t boxkeeper .` in this project's folder.
+For a panel at a name of your own with HTTPS, use the file `compose.yml` from the [newest release](../../../releases/latest) instead. It says how at
+the top. To stay on one version, put it after the image's name, such as `ghcr.io/starmast/boxkeeper:v0.9.0`. To build the image yourself, run
+`docker build -f packaging/Dockerfile -t boxkeeper .` in this project's folder.
 
 ## Adding a server
 
@@ -177,8 +178,23 @@ one it downloaded.
 
 - **Windows:** close Boxkeeper, and unpack the new version over the old one. Your data stays in `boxkeeper-data`.
 - **Linux service:** run the line for installing again, or the `install.sh` in the unpacked download. Your data and settings stay.
-- **Docker:** get or build the new image, `docker rm -f boxkeeper`, and run it again with the same volume. Do this now and then even if you
-  update from the browser, because the image also has the system's own security updates.
+- **Docker:** get the new image and stop the old container. Then start it again with the first line from [above](#docker), which uses the same volume:
+
+  ```
+  docker pull ghcr.io/starmast/boxkeeper
+  docker stop boxkeeper
+  docker rm boxkeeper
+  ```
+
+  Don't use `docker rm -f`, because that doesn't give your game servers time to stop properly. With `compose.yml`, use these two lines instead, with your
+  own name:
+
+  ```
+  PANEL_NAME=panel.example.com docker compose pull
+  PANEL_NAME=panel.example.com docker compose up -d
+  ```
+
+  Do this now and then even if you update from the browser, because the image also has the system's own security updates.
 
 ### Going back
 
@@ -201,7 +217,8 @@ copy after 30 days. In [a database of your own](database.md), there is no such c
   webhooks again, and add the [live connections](#the-live-connection) again.
 - Backups of a server contain its saved data: ranks, bans, saves, [modules](modules.md) and its settings files. They aren't a copy
   of the panel, and don't contain chat.
-- To remove Boxkeeper on Windows, turn off starting with Windows, and delete its folder. For Linux, see [above](#linux). To take the addon off a server, first
+- To remove Boxkeeper on Windows, turn off starting with Windows, and delete its folder. For Linux, see [above](#linux). In Docker, use `docker stop boxkeeper` and
+  `docker rm boxkeeper`. The volume `boxkeeper` stays, and deleting it also deletes the game servers in it. To take the addon off a server, first
   **Remove** the [live connection](#the-live-connection) in its settings, if it has one. Then delete `addons/sandbox/Assets/boxkeeper` and
   `addons/sandbox/Code/BoxkeeperHardware.cs` there, and `mounts/boxkeeper` if that is still there. The addon's data is in `data/<maker>/<gamemode>/boxkeeper`.
 
@@ -228,8 +245,11 @@ Boxkeeper is made to be used with the panel. The addon also works alone, with it
 running and updating the server, backups, the schedule, Discord, a log you can search, the rank editor, [ban appeals](appeals.md), ranks by
 playtime, [the API](api.md), and anything for several servers, such as recognising the same computers there.
 
-- **The addon** is in `boxkeeper-…-addon-sandbox.zip` on the releases page. Unpack it into the server's folder. For other gamemodes, see
-  [getting the addon there](gamemodes.md#getting-the-addon-there).
+- **The addon for Sandbox** comes in two ways. Use only one of them:
+  - From the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3867650558): put its number into the list in
+    `config/workshop.json` in the server's folder, such as `[ 3867650558 ]`, and restart the server. It gets the newest version at every start.
+  - As a download: unpack `boxkeeper-…-addon-sandbox.zip` from the [newest release](../../../releases/latest) into the server's folder.
+- **For other gamemodes,** see [getting the addon there](gamemodes.md#getting-the-addon-there).
 - **Becoming the owner:** add yourself to `config/users.json` in the server's folder, with your own Steam ID. It works within a few seconds, also
   while the server runs. Then give others their rank with `!rank`.
 
@@ -268,7 +288,7 @@ One file with what is needed to find a bug or the reason for a crash. **You make
 - **If the panel doesn't start or crashed:**
   - Windows: double-click `Make debug logs.cmd` next to the program.
   - Linux, with the service: `sudo -u boxkeeper /opt/boxkeeper/boxkeeper --Data /var/lib/boxkeeper --DebugLogs true`
-  - Docker: `docker run --rm -v boxkeeper:/data <image> --DebugLogs true`, then `docker cp boxkeeper:/data/panel/<file> .`
+  - Docker: `docker run --rm -v boxkeeper:/data ghcr.io/starmast/boxkeeper --DebugLogs true`, then `docker cp boxkeeper:/data/panel/<file> .`
 
   It says where the file is.
 - **With the addon alone:** type `!debug`, or choose **Debug file** on the **Settings** page of the menu (F8). That writes
