@@ -278,7 +278,7 @@ public sealed class PanelFixture : WebApplicationFactory<Program>
 			Thread.Sleep(each);
 			Interlocked.Increment(ref taken);
 		};
-		for (var i = 1; i <= people; i++) Addon.Emit(Joined("Guest " + i));
+		Addon.Emit([.. Enumerable.Range(1, people).Select(i => Joined("Guest " + i))]);
 		await Eventually(() => Volatile.Read(ref taken) > 0);
 		begun?.Invoke();
 		await Eventually(() => Look() is var _ && Volatile.Read(ref taken) == people, 30);

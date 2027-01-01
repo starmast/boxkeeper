@@ -255,14 +255,22 @@ public sealed class FakeAddon : IDisposable
 		Wrote?.Invoke(name, contents);
 	}
 
-	public void Emit(AddonEvent e)
+	public void Emit(AddonEvent e) => Emit([e]);
+
+	/// <summary>Lets all of this happen at once. No sign of life comes in between, which would only count a part of it.</summary>
+	public void Emit(AddonEvent[] all)
 	{
 		lock (_lock)
 		{
-			if (_seq % EventFile.Size == 0) _written = [];
-			_written.Add(e with { Seq = ++_seq, At = e.At == 0 ? Now() : e.At });
-			if (!e.Type.StartsWith("log.", StringComparison.Ordinal)) _newsSeq = _seq; // There is so much of the rest that it can wait.
-			Write("events/" + EventFile.NameOf(_epoch, _seq), new EventFile(_epoch, _written));
+			for (var i = 0; i < all.Length; i++)
+			{
+				var e = all[i];
+				if (_seq % EventFile.Size == 0) _written = [];
+				_written.Add(e with { Seq = ++_seq, At = e.At == 0 ? Now() : e.At });
+				if (!e.Type.StartsWith("log.", StringComparison.Ordinal)) _newsSeq = _seq; // There is so much of the rest that it can wait.
+				if (_seq % EventFile.Size != 0 && i < all.Length - 1) continue;
+				Write("events/" + EventFile.NameOf(_epoch, _seq), new EventFile(_epoch, _written));
+			}
 		}
 	}
 
